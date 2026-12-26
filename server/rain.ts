@@ -3,13 +3,14 @@ import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import { parseArgs } from "node:util";
+import { noteAsk } from "./asks.ts";
 import { findOrStart, SELF, stop } from "./find.ts";
 import { connect } from "./mcp.ts";
 import { serve } from "./serve.ts";
 import { openPage, remove, setup } from "./setup.ts";
 import { STATES, writeJson } from "./store.ts";
 import type { Share } from "./tools.ts";
-import { configFile, readConfig } from "./watch.ts";
+import { configFile, readConfig, watchFolder } from "./watch.ts";
 
 const HELP = `Raining Photos
 
@@ -21,7 +22,7 @@ drop <picture> [message]   let a photo fall
   --agent <name> --job <job>
 status <message>           say what an agent is doing, without a photo
   --agent <name> --job <job> --progress <0-100> --state working|waiting|done
-watch <folder>             drop every new picture in <folder>/<agent>/
+watch <folder>             drop every new picture in <folder> or <folder>/<agent>
 unwatch <folder>
 agents on|off              look for running agents by the logs they keep
 pictures on|off            let pictures fall that agents look at
@@ -66,12 +67,11 @@ async function demo() {
 }
 
 async function watch(folder: string, on: boolean) {
-  const config = readConfig();
-  const others = config.folders.filter((path) => path !== folder);
-  writeJson(configFile, {
-    ...config,
-    folders: on ? [...others, folder] : others,
-  });
+  watchFolder(folder, on);
+  if (on)
+    console.log(
+      `Every new picture in ${folder} falls from now on. Better a folder of its own than all of Downloads: private pictures would fall too.`,
+    );
   console.log(await findOrStart());
 }
 
@@ -91,6 +91,13 @@ try {
   else if (command === "serve") await serve();
   else if (command === "mcp") await connect();
   else if (command === "remove") await remove();
+  else if (command === "raining-photos-asked")
+    // A hook never gets in the way of the agent, whatever happens here.
+    try {
+      noteAsk(readFileSync(0, "utf8"));
+    } catch {
+      // Then it is not shown, that is all.
+    }
   else if (command === "drop" && what)
     console.log(
       await send("photos", {

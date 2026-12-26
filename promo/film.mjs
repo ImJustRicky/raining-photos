@@ -74,6 +74,30 @@ await report("Juniper", "The new checkout works.", 100, "done");
 await wait(1500);
 await page.screenshot({ path: "docs/agents.jpg", type: "jpeg", quality: 88 });
 await lens.send("Page.stopScreencast");
+
+// The albums are only two pictures, a film of them would be too large.
+for (const [index, name] of ["Mabel", "Otis", "Mabel", "Pico"].entries())
+  for (const { picture, message, job } of photos.slice(
+    index * 2,
+    index * 2 + 5,
+  ))
+    await share({
+      agent: name,
+      job,
+      message,
+      image_path: join(process.cwd(), "demo", picture),
+    });
+await page.keyboard.press("Escape");
+await page.keyboard.press("b");
+await wait(5000);
+await page.mouse.move(5, 5);
+await page.screenshot({ path: "docs/shelf.jpg", type: "jpeg", quality: 88 });
+await page.keyboard.press("ArrowRight");
+await page.keyboard.press("Enter");
+await wait(3500);
+await page.keyboard.press("ArrowRight");
+await wait(2500);
+await page.screenshot({ path: "docs/album.jpg", type: "jpeg", quality: 88 });
 await browser.close();
 
 const list = frames

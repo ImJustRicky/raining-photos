@@ -8,5 +8,8 @@
 - [MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk), MIT, with its dependencies
 - [Zod](https://github.com/colinhacks/zod), MIT
 
+The wood and the cloth of the albums are "Oak Veneer 01" and "Book Pattern" from
+[Poly Haven](https://polyhaven.com), CC0.
+
 The pictures in `demo` are drawn by `promo/pictures.mjs`. The products in them
 do not exist.

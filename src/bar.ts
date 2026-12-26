@@ -1,6 +1,8 @@
 import type { Fall, Order } from "./fall.ts";
 import type { makeHands } from "./hands.ts";
 import { makeAgents } from "./agents.ts";
+import type { Albums } from "./albums.ts";
+import type { Calls } from "./calls.ts";
 
 const STILL = 3500;
 
@@ -9,19 +11,30 @@ export function makeBar(
   fall: Fall,
   hands: ReturnType<typeof makeHands>,
   wake: () => void,
+  calls: Calls,
+  shelf: { now: () => Albums | null; show: (yes: boolean) => void },
 ) {
   const bar = document.querySelector<HTMLElement>("#bar")!;
   const find = (name: string) =>
     bar.querySelector<HTMLButtonElement>(`[data-do="${name}"]`)!;
-  const agents = makeAgents(fall.only, (name) => {
-    hands.putDown();
-    fall.show(fall.order(), fall.only() === name ? null : name);
-    agents.open(false);
+  const agents = makeAgents(
+    fall.only,
+    (name) => {
+      hands.putDown();
+      fall.show(fall.order(), fall.only() === name ? null : name);
+      agents.open(false);
+      draw();
+      wake();
+    },
+    calls,
+  );
+  calls.answer(() => {
+    agents.open(true);
     draw();
-    wake();
   });
   let close = localStorage.getItem("close") === "yes";
   let away = false;
+  const reading = () => !!shelf.now()?.isOn();
 
   const ask = (path: string, method = "POST") => void fetch(path, { method });
 
@@ -38,7 +51,11 @@ export function makeBar(
       draw();
     },
     tidy: () => arrange("time"),
-    agent: () => arrange("agent"),
+    albums() {
+      hands.putDown();
+      agents.open(false);
+      shelf.show(!reading());
+    },
     toss() {
       hands.putDown();
       if (fall.order() === "pile") fall.toss();
@@ -53,11 +70,11 @@ export function makeBar(
     },
     clear: () => ask("/api/clear"),
     back: () => ask("/api/back"),
-    older: () => hands.step(-1),
-    newer: () => hands.step(1),
-    down: () => hands.putDown(),
+    older: () => (reading() ? shelf.now()!.step(-1) : hands.step(-1)),
+    newer: () => (reading() ? shelf.now()!.step(1) : hands.step(1)),
+    down: () => (reading() ? shelf.now()!.back() : hands.putDown()),
     save() {
-      const photo = hands.held()?.photo;
+      const photo = shelf.now()?.photo() ?? hands.held()?.photo;
       if (!photo?.file) return;
       const link = document.createElement("a");
       link.href = `/api/pictures/${photo.id}`;
@@ -67,7 +84,7 @@ export function makeBar(
     },
     remove() {
       const photo = hands.held()?.photo;
-      if (!photo) return;
+      if (!photo?.at) return;
       hands.putDown();
       ask(`/api/photos/${photo.id}`, "DELETE");
     },
@@ -75,7 +92,7 @@ export function makeBar(
   const keys: Record<string, string> = {
     a: "agents",
     t: "tidy",
-    g: "agent",
+    b: "albums",
     r: "toss",
     s: "save",
     Backspace: "remove",
@@ -84,21 +101,32 @@ export function makeBar(
 
   function draw() {
     const held = hands.held();
-    bar.dataset["held"] = held ? "yes" : "no";
-    find("save").hidden = !held?.photo.file;
+    const books = reading();
+    const album = shelf.now();
+    bar.dataset["held"] = held || album?.reading() ? "yes" : "no";
+    find("save").hidden = !(album?.photo() ?? held?.photo)?.file;
+    // On the shelf there is nothing to tidy.
+    for (const name of ["agents", "tidy", "toss", "close"])
+      find(name).hidden = books;
     find("tidy").ariaPressed = String(fall.order() === "time");
-    find("agent").ariaPressed = String(fall.order() === "agent");
+    find("albums").ariaPressed = String(books);
     find("close").ariaPressed = String(close);
-    find("back").hidden = !away;
+    find("back").hidden = !away || books;
 
     const only = fall.only();
     find("agents").firstChild!.textContent = only ?? "Agents ";
     find("agents").ariaPressed = String(!!only);
     document.querySelector<HTMLElement>("#count")!.hidden = !!only;
     find("agents").ariaExpanded = String(agents.isOpen());
+    // Only what can be seen is cleared, so not while others are hidden.
+    find("clear").hidden = !!only || books;
     find("clear").disabled = !fall.sheets.some(
       ({ photo, leaving }) => photo.at && !leaving,
     );
+    // The note on an empty floor is no photo.
+    for (const name of ["older", "newer", "remove"])
+      find(name).hidden = held?.photo.at === 0;
+    if (books) find("remove").hidden = true;
     agents.draw();
   }
 
@@ -109,9 +137,25 @@ export function makeBar(
   });
   addEventListener("keydown", (event) => {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
+    const typing = (event.target as Element).closest?.("input:not([type])");
     const action = keys[event.key];
-    if (action) actions[action]?.();
-    if (event.key !== "Escape") return;
+    if (reading() && !typing) {
+      const album = shelf.now()!;
+      if (event.key === "ArrowLeft") album.step(-1);
+      else if (event.key === "ArrowRight") album.step(1);
+      else if (
+        event.key === "Enter" &&
+        !(event.target as Element).closest("button")
+      )
+        album.enter();
+      else if (event.key === "Escape") {
+        if (!album.back()) shelf.show(false);
+      } else if (action === "albums" || action === "save") actions[action]?.();
+      return;
+    }
+    if (action && !typing) actions[action]?.();
+    // One press takes back one thing. The photo in the hand comes first.
+    if (event.key !== "Escape" || event.defaultPrevented) return;
     if (agents.isOpen()) {
       agents.open(false);
       draw();

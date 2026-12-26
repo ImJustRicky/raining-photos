@@ -20,8 +20,8 @@ export async function serve() {
       return makeApp(store).listen(0);
     });
   writeJson(addressFile, { address, pid: process.pid });
-  watchFolders(store);
-  findAgents(store);
+  const { whoMade } = findAgents(store);
+  watchFolders(store, whoMade);
   for (const signal of ["SIGINT", "SIGTERM"] as const)
     process.once(signal, () => {
       store.save();

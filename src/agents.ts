@@ -1,5 +1,7 @@
 import type { Agent } from "../server/store.ts";
+import type { Calls } from "./calls.ts";
 import { paperOf } from "./papers.ts";
+import { makeSettings } from "./settings.ts";
 
 const MINUTE = 60_000;
 /** Without a word for this long, an agent counts as quiet. */
@@ -19,17 +21,11 @@ function ago(at: number) {
 export function makeAgents(
   only: () => string | null,
   choose: (agent: string) => void,
+  calls: Calls,
 ) {
   const panel = document.querySelector<HTMLElement>("#agents")!;
   const list = panel.querySelector<HTMLElement>(".list")!;
-  const pictures = panel.querySelector("input")!;
-  pictures.addEventListener("change", () => {
-    void fetch("/api/settings", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ pictures: pictures.checked }),
-    });
-  });
+  const readSettings = makeSettings();
   const count = document.querySelector("#count")!;
   const agents = new Map<string, Agent>();
   const rows = new Map<string, HTMLButtonElement>();
@@ -69,6 +65,9 @@ export function makeAgents(
           Date.now() - at < (state === "done" ? FINISHED : GONE),
       )
       .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+    calls.hear(
+      seen.filter(({ state }) => state === "waiting").map(({ name }) => name),
+    );
     count.textContent = String(
       seen.filter((agent) => agent.state !== "done" && !isQuiet(agent)).length,
     );
@@ -117,10 +116,7 @@ export function makeAgents(
     open(yes: boolean) {
       panel.hidden = !yes;
       draw();
-      if (yes)
-        void fetch("/api/settings")
-          .then((answer) => answer.json() as Promise<{ pictures: boolean }>)
-          .then((settings) => (pictures.checked = settings.pictures));
+      if (yes) void readSettings();
     },
     leave(name: string) {
       agents.delete(name.toLowerCase());

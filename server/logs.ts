@@ -22,6 +22,10 @@ export type Session = {
   /** Tasks that were added one by one. */
   tasks: Map<string, boolean>;
   picture: { data?: Buffer; path?: string } | null;
+  /** The project T3 Code gives it. */
+  project?: string;
+  /** The last tools it used on something called a picture. */
+  calls: { at: number; said: string }[];
 };
 
 type Fields = Record<string, unknown>;
@@ -35,7 +39,7 @@ const list = (value: unknown) =>
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 
 /** The first sentence, without marks of Markdown. */
-export function short(value: string, most = 160) {
+export function short(value: string, most = 220) {
   const line = value
     .replace(/```[\s\S]*?(```|$)/g, " ")
     .replace(/^#+ .*$/gm, " ")
@@ -76,10 +80,26 @@ const file = (input: Fields) =>
     text(input["file_path"] ?? input["path"] ?? input["absolute_path"]),
   ) || "a file";
 
+/** Remembers tools that name a picture, to know later who made it. */
+function noteCall(session: Session, said: string) {
+  if (!session.at || !/\.(png|jpe?g|webp|gif|avif)\b/i.test(said)) return;
+  session.calls.push({ at: session.at, said: said.slice(0, 20_000) });
+  if (session.calls.length > 40) session.calls.shift();
+}
+
+/** Every piece of text in there, however deep. */
+const words = (value: unknown): string =>
+  typeof value === "string"
+    ? value
+    : typeof value === "object" && value
+      ? Object.values(value).map(words).join("\n")
+      : "";
+
 /** Says in plain words what a tool is used for. */
 function toolIs(name: string, input: Fields, session: Session) {
   const own = name.toLowerCase().replace(/[^a-z]/g, "");
   session.state = "working";
+  noteCall(session, words(input));
   if (/(shareprogress|reportstatus)$/.test(own)) {
     const agent = text(input["agent"]);
     if (agent) session.names.add(agent);
@@ -198,6 +218,7 @@ export const codex: Read = (record, session) => {
   } else if (kind === "custom_tool_call") {
     const script = text(payload["input"]);
     session.state = "working";
+    noteCall(session, script);
     const plan = /update_plan\(([\s\S]*)/.exec(script)?.[1];
     if (plan)
       planOf(

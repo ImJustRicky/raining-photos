@@ -36,6 +36,19 @@ const BEND = /* glsl */ `
     + bend.z * across * along;
 `;
 
+/** A thin box that is drawn in two goes, the card and its front, not in six. */
+function shapeOf(width: number, height: number) {
+  const box = new THREE.BoxGeometry(width, THICK, height, 18, 1, 14);
+  const all = [...box.index!.array];
+  const top = box.groups[2]!;
+  const face = all.splice(top.start, top.count);
+  box.setIndex([...all, ...face]);
+  box.clearGroups();
+  box.addGroup(0, all.length, 0);
+  box.addGroup(all.length, face.length, 1);
+  return box;
+}
+
 export type Look = ReturnType<typeof makeSheet>;
 
 export function makeSheet(
@@ -126,10 +139,7 @@ export function makeSheet(
     true,
   ) as THREE.MeshStandardMaterial;
 
-  const mesh = new THREE.Mesh(
-    new THREE.BoxGeometry(width, THICK, height, 18, 1, 14),
-    [paper, paper, face, paper, paper, paper],
-  );
+  const mesh = new THREE.Mesh(shapeOf(width, height), [paper, face]);
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.customDepthMaterial = bends(
     new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }),
@@ -144,6 +154,11 @@ export function makeSheet(
     },
     set opacity(value: number) {
       paper.opacity = face.opacity = value;
+    },
+    /** Held close, it is in front of everything on its way there too. */
+    set above(yes: boolean) {
+      mesh.renderOrder = yes ? 1 : 0;
+      paper.depthTest = face.depthTest = !yes;
     },
     show(canvas: HTMLCanvasElement | null) {
       if (face.map !== map) face.map?.dispose();

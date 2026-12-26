@@ -32,7 +32,7 @@ const who = {
   agent: z
     .string()
     .min(1)
-    .max(40)
+    .max(80)
     .describe("Your name. Keep it the same every time."),
   job: z
     .string()

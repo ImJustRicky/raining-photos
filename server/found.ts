@@ -9,10 +9,14 @@ import {
   cursor,
   gemini,
   opencode,
+  short,
   type Read,
   type Session,
 } from "./logs.ts";
-import type { Store } from "./store.ts";
+import { claudeAsks, notedAsks, type Ask } from "./asks.ts";
+import { openReadOnly } from "./database.ts";
+import { LONGEST_NAME, type Store } from "./store.ts";
+import { idIn, openT3, type Names, type Thread } from "./t3.ts";
 import { readConfig } from "./watch.ts";
 
 const MINUTE = 60_000;
@@ -126,7 +130,9 @@ function projectOf(folder: string) {
 }
 
 const cut = (name: string) =>
-  name.length <= 40 ? name : `${name.slice(0, 39).replace(/\s+\S*$/, "")}…`;
+  name.length <= LONGEST_NAME
+    ? name
+    : `${name.slice(0, LONGEST_NAME - 1).replace(/\s+\S*$/, "")}…`;
 
 /** Claude Code also keeps logs of its own chores: those have no name. */
 const canShow = ({ program, title, asked, doing }: Session) =>
@@ -141,6 +147,16 @@ type Log = {
   rest: Buffer;
 };
 
+/** Is this whole path in there, also as people write it in a shell? */
+export function mentions(said: string, path: string) {
+  const plain = said
+    .replace(/\\ /g, " ")
+    .replace(/(^|[\s"'=(])(?:~|\$HOME|\$\{HOME\})(?=[\\/])/g, `$1${home}`);
+  for (let at = plain.indexOf(path); at >= 0; at = plain.indexOf(path, at + 1))
+    if (!/[\w./\\~-]/.test(plain[at - 1] ?? " ")) return true;
+  return false;
+}
+
 export const fresh = (program: string): Session => ({
   program,
   title: "",
@@ -154,6 +170,7 @@ export const fresh = (program: string): Session => ({
   spoke: false,
   tasks: new Map(),
   picture: null,
+  calls: [],
 });
 
 async function piece(path: string, from: number, to: number) {
@@ -227,6 +244,11 @@ export function findAgents(store: Store) {
   const shown = new Map<string, { name: string; told: string }>();
   let titles: Record<string, string> = {};
   let titlesAt = 0;
+  let t3: Awaited<ReturnType<typeof openT3>> = null;
+  let threads = new Map<string, Thread>();
+  let names: Names = new Map();
+  let asks = new Map<string, string>();
+  let noted = new Map<string, Ask>();
 
   /** Codex keeps the names of its sessions in a file of their own. */
   async function codexTitles() {
@@ -244,10 +266,42 @@ export function findAgents(store: Store) {
       }
   }
 
-  function tell(id: string, session: Session) {
+  /** What T3 Code, hooks and status files know better than the log. */
+  function better(id: string, session: Session): Session {
+    const native = idIn(basename(id)) || idIn(id);
+    if (!native) return session;
+    const thread = threads.get(native);
+    const known = thread ?? names.get(native);
+    const own = { ...session };
+    if (known?.title) own.title = known.title;
+    if (known?.project) own.project = known.project;
+    if (thread) {
+      own.state = thread.state;
+      own.progress = thread.progress ?? session.progress;
+    } else if (
+      known &&
+      session.state === "working" &&
+      Date.now() - session.at > 20_000
+    )
+      own.state = "done";
+    const note = noted.get(native);
+    const still = note && (!note.untilLog || session.at <= note.at);
+    // In T3 Code a question is only open for as long as T3 says so.
+    if (!thread && (still || asks.has(native))) own.state = "waiting";
+    if (own.state === "waiting" && session.state !== "waiting")
+      own.doing =
+        (still && short(note.what ?? "")) ||
+        (thread?.asks === "question" || asks.get(native) === "input needed"
+          ? "Has a question."
+          : "Asks for your permission.");
+    return own;
+  }
+
+  function tell(id: string, log: Session) {
+    const session = better(id, log);
     const own = session.names.size === 1 ? [...session.names][0] : undefined;
     const title = session.title || session.asked;
-    const project = projectOf(session.folder);
+    const project = session.project || projectOf(session.folder);
     let name = cut(own ?? (title || project || session.program));
     const before = shown.get(id);
     const taken = [...shown].some(
@@ -255,7 +309,7 @@ export function findAgents(store: Store) {
         other !== id && theirs.toLowerCase() === name.toLowerCase(),
     );
     if (taken)
-      name = `${name.slice(0, 34)} ${id.replace(/\.jsonl$/, "").slice(-4)}`;
+      name = `${name.slice(0, LONGEST_NAME - 6)} ${id.replace(/\.jsonl$/, "").slice(-4)}`;
     const { doing, progress, state, at } = session;
     const job = own && title ? title : project || session.program;
     const told = JSON.stringify([name, job, doing, progress, state]);
@@ -277,7 +331,7 @@ export function findAgents(store: Store) {
   }
 
   /** A picture an agent looks at is mostly one it has just made. */
-  async function drop(name: string, session: Session) {
+  async function drop(path: string, name: string, session: Session) {
     const { picture } = session;
     session.picture = null;
     if (!picture || session.names.size || readConfig().pictures === false)
@@ -289,10 +343,11 @@ export function findAgents(store: Store) {
       picture.data ??
       (await readFile(picture.path ?? "").catch(() => undefined));
     if (!image || image.length < SMALLEST) return;
+    if (store.has(image)) return;
     try {
       store.add({
         agent: name,
-        job: projectOf(session.folder),
+        job: better(path, session).project || projectOf(session.folder),
         // "Reading a file" says nothing about a picture.
         message: session.spoke ? session.doing : "",
         progress: session.progress ?? undefined,
@@ -360,7 +415,7 @@ export function findAgents(store: Store) {
           titles[/([0-9a-f-]{36})\.jsonl$/.exec(path)?.[1] ?? ""] ??
           session.title;
       if (!canShow(session)) continue;
-      await drop(tell(path, session), session);
+      await drop(path, tell(path, session), session);
     }
   }
 
@@ -372,13 +427,7 @@ export function findAgents(store: Store) {
       "opencode.db",
     );
     if (!existsSync(path)) return null;
-    // Node says once that this part of it is new. Nobody has to read that.
-    const { emitWarning } = process;
-    process.emitWarning = () => undefined;
-    const { DatabaseSync } = await import("node:sqlite").finally(() => {
-      process.emitWarning = emitWarning;
-    });
-    const database = new DatabaseSync(path, { readOnly: true });
+    const database = await openReadOnly(path);
     const sessions = database.prepare(
       "select id, directory, title, time_updated, time_busy, time_idle from session_v2 where time_updated > ? and time_archived is null",
     );
@@ -400,12 +449,115 @@ export function findAgents(store: Store) {
     };
   }
 
+  /** Agents in T3 Code whose own program keeps no log that is read here. */
+  function others() {
+    const found = new Set(
+      [...logs.keys(), ...shown.keys()].map((id) =>
+        id.startsWith("t3 ") ? "" : idIn(basename(id)) || idIn(id),
+      ),
+    );
+    for (const thread of threads.values()) {
+      const id = `t3 ${thread.id}`;
+      const logged = thread.native && found.has(thread.native);
+      if (logged || (!shown.has(id) && Date.now() - thread.since < 15_000))
+        continue;
+      const session = fresh(thread.program);
+      Object.assign(session, {
+        title: thread.title,
+        project: thread.project,
+        doing: thread.asks
+          ? thread.asks === "question"
+            ? "Has a question."
+            : "Asks for your permission."
+          : short(thread.said),
+        progress: thread.progress,
+        state: thread.state,
+        at: Date.now(),
+      });
+      tell(id, session);
+      threadsTold.set(id, { session, native: thread.native });
+    }
+    const running = new Set([...threads.values()].map(({ id }) => `t3 ${id}`));
+    for (const [id, { session, native }] of threadsTold) {
+      if (found.has(native)) {
+        const told = shown.get(id);
+        const twin = [...shown].some(
+          ([other, { name }]) => other !== id && name === told?.name,
+        );
+        if (told && !twin) store.forget(told.name);
+        shown.delete(id);
+        threadsTold.delete(id);
+      } else if (!running.has(id)) {
+        tell(id, { ...session, state: "done", at: Date.now() });
+        threadsTold.delete(id);
+      }
+    }
+  }
+  const threadsTold = new Map<string, { session: Session; native: string }>();
+
+  async function learn() {
+    if (beat % 8 === 0) {
+      t3 ??= await openT3().catch(() => null);
+      sessionFolders = await homes(
+        ".claude",
+        "sessions",
+        process.env["CLAUDE_CONFIG_DIR"],
+      );
+      try {
+        names = t3?.names(Date.now() - 2 * RECENT) ?? new Map();
+      } catch {
+        t3 = null;
+      }
+    }
+    asks = claudeAsks(sessionFolders);
+    noted = notedAsks();
+    try {
+      threads = new Map(
+        t3?.active().map((thread) => [thread.native || thread.id, thread]),
+      );
+    } catch {
+      t3 = null;
+      threads = new Map();
+    }
+  }
+  let sessionFolders: string[] = [];
+
+  /** Answers after the logs have been read once more. */
+  const curious: (() => void)[] = [];
+  const nextRound = () => new Promise<void>((done) => curious.push(done));
+
+  /**
+   * Who made this picture? Only an agent that named the whole path in a tool
+   * it used shortly before the file was written, and only if it was the only
+   * one. Everything else would be a guess.
+   */
+  async function whoMade(path: string, time: number) {
+    if (readConfig().agents === false) return null;
+    await nextRound();
+    const makers = [...logs].filter(([, { session }]) =>
+      session.calls.some(
+        ({ at, said }) =>
+          at <= time && time - at < 10 * MINUTE && mentions(said, path),
+      ),
+    );
+    const [maker] = makers;
+    if (!maker || makers.length > 1 || !canShow(maker[1].session)) return null;
+    const session = better(maker[0], maker[1].session);
+    const job = session.project || projectOf(session.folder);
+    return {
+      agent: tell(maker[0], maker[1].session),
+      job,
+      state: session.state,
+    };
+  }
+
   let stopped = false;
   let beat = 0;
   let timer: NodeJS.Timeout;
   let ask: (() => void) | null = null;
   async function run() {
     if (readConfig().agents !== false) {
+      await learn().catch(() => undefined);
       if (beat % 8 === 0) {
         await search().catch(() => undefined);
         ask ??= await openDatabase().catch(() => null);
@@ -417,12 +569,17 @@ export function findAgents(store: Store) {
       } catch {
         ask = null;
       }
+      others();
     }
+    for (const done of curious.splice(0)) done();
     if (!stopped) timer = setTimeout(run, 1500);
   }
   void run();
-  return () => {
-    stopped = true;
-    clearTimeout(timer);
+  return {
+    whoMade,
+    stop() {
+      stopped = true;
+      clearTimeout(timer);
+    },
   };
 }

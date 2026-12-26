@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { FLAT, type Fall, type Sheet } from "./fall.ts";
+import { FLAT, turnOf, type Fall, type Sheet } from "./fall.ts";
 import { print } from "./print.ts";
 import type { Room } from "./room.ts";
 
@@ -19,6 +19,8 @@ export function makeHands(
   pictureOf: (id: string) => Promise<ImageBitmap | null>,
   wake: () => void,
   changed: () => void,
+  /** Something else has the screen. */
+  elsewhere: () => boolean,
 ) {
   const { camera } = room;
   const ray = new THREE.Raycaster();
@@ -55,8 +57,9 @@ export function makeHands(
 
   function putDown() {
     if (!held) return;
-    const { body, look } = held;
+    const { look } = held;
     const { position, quaternion } = look.mesh;
+    look.above = false;
     look.clear = held.goal && !held.turning ? FLAT : 0;
     look.show(null);
     if (held.goal) {
@@ -65,13 +68,7 @@ export function makeHands(
       wake();
       return;
     }
-    body.setEnabled(true);
-    body.setTranslation(position, true);
-    body.setRotation(quaternion, true);
-    body.setLinvel({ x: 0, y: 0, z: 0 }, true);
-    body.setAngvel({ x: 0, y: 0, z: 0 }, true);
-    held.landed = false;
-    held.turning = false;
+    fall.release(held, position, quaternion);
     held = null;
     changed();
     wake();
@@ -85,7 +82,8 @@ export function makeHands(
     const at = sheet.body.translation();
     sheet.spot.set(at.x, 0, at.z);
     sheet.body.setEnabled(false);
-    for (const { body } of fall.sheets) body.wakeUp();
+    fall.wakeAround(sheet);
+    sheet.look.above = true;
     const { agent, job, message } = sheet.photo;
     changed();
     said.textContent = [agent, job, message].filter(Boolean).join(". ");
@@ -132,7 +130,7 @@ export function makeHands(
       } else if (to) {
         const at = hold
           .clone()
-          .applyQuaternion(body.rotation() as THREE.Quaternion)
+          .applyQuaternion(turnOf(body))
           .add(body.translation() as THREE.Vector3);
         push
           .copy(to)
@@ -142,6 +140,7 @@ export function makeHands(
           .setY(push.y + 9.8)
           .clampLength(0, 90)
           .multiplyScalar(seconds);
+        fall.wakeUp(sheet);
         body.applyImpulseAtPoint(push, at, true);
         body.setAngvel(
           new THREE.Vector3()
@@ -179,6 +178,7 @@ export function makeHands(
   }
 
   canvas.addEventListener("pointerdown", (event) => {
+    if (elsewhere()) return;
     point(event);
     if (held) {
       putDown();
@@ -195,6 +195,7 @@ export function makeHands(
     };
   });
   canvas.addEventListener("pointermove", (event) => {
+    if (elsewhere()) return;
     point(event);
     if (grip && !grip.drags)
       grip.drags =
@@ -204,6 +205,7 @@ export function makeHands(
     if (held || grip) wake();
   });
   const let_go = () => {
+    if (elsewhere()) return;
     if (grip && !grip.drags) void pickUp(grip.sheet);
     grip = null;
     canvas.style.cursor = "";
@@ -215,7 +217,9 @@ export function makeHands(
     wake();
   });
   addEventListener("keydown", (event) => {
+    if (elsewhere()) return;
     if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if ((event.target as Element).closest?.("#agents") && !held) return;
     if (event.key === "ArrowLeft") step(-1);
     else if (
       event.key === "ArrowRight" ||
@@ -223,7 +227,7 @@ export function makeHands(
         !(event.target as Element).closest("button"))
     )
       step(1);
-    else if (event.key === "Escape") putDown();
+    else if (event.key === "Escape" && held) putDown();
     else return;
     event.preventDefault();
   });

@@ -6,8 +6,8 @@ running, what they are doing, and who needs you.
 
 ![Photos fall onto a white floor, get picked up, tidied and thrown](docs/rain.gif)
 
-It finds Claude Code, Codex, Cursor, OpenCode, Gemini CLI and Copilot CLI by
-itself. Everything stays on your computer.
+It finds Claude Code, Codex, Cursor, OpenCode, Gemini CLI, Copilot CLI and the
+threads in T3 Code by itself. Everything stays on your computer.
 
 ## Start
 
@@ -39,8 +39,24 @@ only its photos.
 - **Title and current step** come from the log each program already keeps.
 - **The bar** shows how much of its own plan an agent has finished, or the number
   it reports. Agents without either have no bar.
-- **A permission prompt cannot be seen in a log**, so that agent still counts as
-  working.
+- **The tab says who needs you**, also while you look at something else. For a
+  desktop notification, open **Settings** under the list and turn it on once.
+- **T3 Code** needs no setup. Its running threads are in the list, with their
+  titles, whatever program they use.
+
+Waiting for permission is not in the logs, so each program needs its own way:
+
+| Program                 | Seen when it waits for permission?               |
+| ----------------------- | ------------------------------------------------ |
+| Claude Code             | yes                                              |
+| Codex                   | yes, after you allow the hook once with `/hooks` |
+| OpenCode 2              | yes                                              |
+| Threads in T3 Code      | yes                                              |
+| Gemini CLI, Copilot CLI | no, they still count as working                  |
+| Cursor                  | no, it still counts as working                   |
+
+`setup` adds that hook to Codex and a small plugin to OpenCode, and says so.
+`remove` takes both away.
 
 | Program     | Found by itself      | Connected by `setup` | Tried with             |
 | ----------- | -------------------- | -------------------- | ---------------------- |
@@ -57,6 +73,16 @@ only its photos.
 So far it has only been used on macOS. Linux and Windows should work; please open
 an issue if they do not.
 
+## Albums
+
+![A ring binder for every agent, on an oak shelf](docs/shelf.jpg)
+
+Press **Albums**. Every agent has its own binder with all of its photos, their
+days and times, also those you cleared from the floor. Click one to open it, turn
+the pages with the arrows or the mouse wheel, and click a photo to see it close.
+
+![An open album](docs/album.jpg)
+
 ## Play with the photos
 
 ![All photos in tidy rows](docs/tidy.jpg)
@@ -68,7 +94,7 @@ an issue if they do not.
 | Throw it                | drag                                    |
 | Agents                  | A                                       |
 | Tidy up                 | T                                       |
-| Sort by agent           | G                                       |
+| Albums                  | B                                       |
 | Toss everything         | R                                       |
 | Save the photo you hold | S                                       |
 | Throw it away           | Delete                                  |
@@ -123,12 +149,18 @@ After `setup`, `rain` below stands for `node ~/.raining-photos/app/dist/rain.js`
 ```sh
 rain drop chart.png "Sales by month" --agent Otis --job "Sales report"
 rain status "Drawing the map" --agent Atlas --progress 40
-rain watch ~/pictures-of-agents
+rain watch ~/Pictures/Agents
 ```
 
-In a watched folder, every folder inside is one agent. Each new picture falls,
-with the line from the `.txt` file of the same name. An `agent.json` may give a
-`name`, `job`, `message`, `progress` and `state`.
+New pictures in a watched folder fall, the ones that are already there do not. You
+can also choose the folder on the page, in **Settings** under the list of agents.
+Better take a folder of its own than all of Downloads: private pictures would fall
+too.
+
+A picture carries the agent's name if a log shows which agent saved it, otherwise
+the name of the folder. Every folder inside is one agent. A `.txt` file of the
+same name gives the line, and an `agent.json` may give a `name`, `job`, `message`,
+`progress` and `state`.
 
 ```sh
 curl http://localhost:7246/api/photos -H "content-type: application/json" \
@@ -143,7 +175,7 @@ curl http://localhost:7246/api/photos -H "content-type: application/json" \
 - Agent logs are read, never changed. The list needs their titles, steps and
   pictures. Turn that off with `rain agents off`, or only the pictures with
   `rain pictures off`.
-- Photos are copied to `~/.raining-photos`. The latest 120 are kept.
+- Photos are copied to `~/.raining-photos`. The latest 1000 are kept.
 - Agents look at private things too. Turn the pictures off before you share your
   screen.
 
@@ -172,6 +204,9 @@ is drawn, so an open page costs almost nothing.
 | `server/tools.ts` | the MCP tools                   |
 | `src/fall.ts`     | falling, tossing and tidying    |
 | `src/agents.ts`   | the list of agents              |
+| `server/asks.ts`  | who waits for permission        |
+| `server/t3.ts`    | the threads in T3 Code          |
+| `src/albums.ts`   | the shelf and the albums        |
 
 To add another program, write one reader in `server/logs.ts`, add its folder in
 `server/found.ts`, and add a test in `server/found.test.ts`.

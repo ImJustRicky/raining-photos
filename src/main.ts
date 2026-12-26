@@ -1,6 +1,8 @@
 import "@fontsource-variable/schibsted-grotesk";
 import type { Agent, News, Photo } from "../server/store.ts";
+import type { Albums } from "./albums.ts";
 import { makeBar } from "./bar.ts";
+import { makeCalls } from "./calls.ts";
 import { makeFall, type Sheet } from "./fall.ts";
 import { makeHands } from "./hands.ts";
 import { makeRoom } from "./room.ts";
@@ -33,6 +35,12 @@ function wake() {
 function tick(now: number) {
   const seconds = Math.min(0.05, (now - last) / 1000);
   last = now;
+  if (albums?.isOn()) {
+    const moves = albums.run(seconds);
+    albums.draw();
+    frame = moves ? requestAnimationFrame(tick) : 0;
+    return;
+  }
   const walking = room.run(seconds);
   const held = hands.run(seconds);
   const moving = fall.run(seconds, hands.held()) || walking;
@@ -49,13 +57,40 @@ async function pictureOf(id: string) {
   }
 }
 
-const hands = makeHands(canvas, room, fall, pictureOf, wake, () => bar.draw());
-const bar = makeBar(fall, hands, wake);
+let albums: Albums | null = null;
+const elsewhere = () => !!albums?.isOn();
+
+/** The shelf is only fetched when somebody wants to see it. */
+async function toAlbums(yes: boolean) {
+  canvas.classList.add("away");
+  await pause(200);
+  if (!albums) {
+    const { makeAlbums } = await import("./albums.ts");
+    albums = await makeAlbums(canvas, room, pictureOf, wake, () => bar.draw());
+  }
+  await albums.show(yes);
+  canvas.classList.toggle("shelf", yes);
+  canvas.classList.remove("away");
+}
+
+const hands = makeHands(
+  canvas,
+  room,
+  fall,
+  pictureOf,
+  wake,
+  () => bar.draw(),
+  elsewhere,
+);
+const calls = makeCalls();
+if (import.meta.env.DEV) Object.assign(window, { fall, room, hands });
+const bar = makeBar(fall, hands, wake, calls, {
+  now: () => albums,
+  show: (yes) => void toAlbums(yes),
+});
 
 const known = new Set<string>();
 const coming: { photo: Photo; live: boolean }[] = [];
-const title = document.title;
-let unseen = 0;
 let raining = false;
 let waiting: Sheet | null = null;
 
@@ -74,8 +109,15 @@ async function rain() {
     picture?.close();
     bar.draw();
     wake();
-    if (live && document.hidden) document.title = `(${++unseen}) ${title}`;
-    if (live && bar.close() && !hands.held() && sheet.look.mesh.visible) {
+    if (live) calls.fell();
+    if (live && elsewhere()) void albums?.load();
+    if (
+      live &&
+      bar.close() &&
+      !elsewhere() &&
+      !hands.held() &&
+      sheet.look.mesh.visible
+    ) {
       await pause(500);
       void hands.pickUp(sheet);
       await pause(LOOK);
@@ -86,10 +128,10 @@ async function rain() {
   raining = false;
 }
 
-function take(photos: Photo[], live = false) {
+function take(photos: Photo[], live = false, most = FIRST) {
   const fresh = photos.filter(({ id }) => !known.has(id));
   for (const { id } of fresh) known.add(id);
-  coming.push(...fresh.slice(-FIRST).map((photo) => ({ photo, live })));
+  coming.push(...fresh.slice(-most).map((photo) => ({ photo, live })));
   void rain();
 }
 
@@ -141,8 +183,8 @@ events.addEventListener("message", ({ data }) => {
   if (news.kind === "left") return bar.leave(news.name);
   if (news.kind === "agent") return bar.hear([news.agent]);
   if (news.kind === "gone") leave(news.ids);
-  else
-    take(news.kind === "new" ? [news.photo] : news.photos, news.kind === "new");
+  else if (news.kind === "new") take([news.photo], true);
+  else take(news.photos, false, Infinity);
   bar.offerBack(news.kind === "gone");
 });
 
@@ -183,13 +225,9 @@ addEventListener(
   (event) => void give(event.clipboardData?.files ?? []),
 );
 
-addEventListener("visibilitychange", () => {
-  if (document.hidden) return;
-  unseen = 0;
-  document.title = title;
-});
 addEventListener("resize", () => {
   room.resize();
+  albums?.resize();
   if (fall.order() === "pile") fall.measure();
   else fall.layOut();
   wake();

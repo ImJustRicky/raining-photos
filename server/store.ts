@@ -4,6 +4,7 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
@@ -24,7 +25,7 @@ export type Photo = {
 };
 
 /** `away` is set while a photo is off the floor and could still come back. */
-type Kept = Photo & { away?: number };
+type Kept = Photo & { away?: number; thrown?: boolean };
 
 export type News =
   | { kind: "new"; photo: Photo }
@@ -37,6 +38,8 @@ export type Arrival = Status & {
   project?: string | undefined;
   image?: Buffer | undefined;
   at?: number | undefined;
+  /** It comes from a folder, not from somebody who works. */
+  quiet?: boolean | undefined;
 };
 
 export type Agent = {
@@ -66,7 +69,9 @@ export type Status = {
   program?: string | undefined;
 };
 
-const KEEP = 120;
+/** The floor shows the latest few, the albums show all of them. */
+const KEEP = 1000;
+export const LONGEST_NAME = 80;
 const LARGEST = 25 * 1024 * 1024;
 
 export const HOME =
@@ -89,7 +94,7 @@ export function writeJson(path: string, value: unknown) {
   renameSync(half, path);
 }
 
-export function openStore(home = HOME) {
+export function openStore(home = HOME, keep = KEEP) {
   const pictures = join(home, "photos");
   mkdirSync(pictures, { recursive: true, mode: 0o700 });
   const photosFile = join(home, "photos.json");
@@ -100,7 +105,7 @@ export function openStore(home = HOME) {
 
   /** Notes how an agent is doing. Nothing falls for this. */
   function report(status: Status, at = Date.now()) {
-    const name = tidy(status.agent, 40);
+    const name = tidy(status.agent, LONGEST_NAME);
     if (!name) throw new Error("Give the name of the agent.");
     const key = name.toLowerCase();
     const known = agents[key];
@@ -128,6 +133,22 @@ export function openStore(home = HOME) {
     return agent;
   }
 
+  /** Gives a name its paper without putting it on the list. */
+  function unlisted(name: string) {
+    const agent: Agent = {
+      name,
+      paper: Object.keys(agents).length,
+      job: "",
+      doing: "",
+      progress: null,
+      state: "done",
+      at: 0,
+    };
+    agents[name.toLowerCase()] = agent;
+    save();
+    return agent;
+  }
+
   /** Not for every word an agent says: several in a row are written once. */
   let saving: NodeJS.Timeout | undefined;
   const write = () => writeJson(agentsFile, agents);
@@ -148,7 +169,7 @@ export function openStore(home = HOME) {
   }
 
   function add(arrival: Arrival) {
-    const agent = tidy(arrival.agent, 40);
+    const agent = tidy(arrival.agent, LONGEST_NAME);
     if (!agent) throw new Error("Give the name of the agent.");
     const message = tidy(arrival.message, 220);
     if (!arrival.image && !message)
@@ -167,7 +188,10 @@ export function openStore(home = HOME) {
     }
 
     const at = arrival.at ?? Date.now();
-    const { job, paper } = report(arrival, at);
+    const known = agents[agent.toLowerCase()];
+    const { job, paper } = arrival.quiet
+      ? (known ?? unlisted(agent))
+      : report(arrival, at);
     const photo: Photo = {
       id,
       agent,
@@ -179,8 +203,8 @@ export function openStore(home = HOME) {
       at,
     };
     photos.push(photo);
-    const old = photos.slice(0, -KEEP);
-    photos = photos.slice(-KEEP);
+    const old = photos.slice(0, -keep);
+    photos = photos.slice(-keep);
     writeJson(photosFile, photos);
     for (const { file } of old)
       if (file) rmSync(join(pictures, file), { force: true });
@@ -197,7 +221,10 @@ export function openStore(home = HOME) {
   function putAway(id?: string) {
     const going = shown().filter((photo) => !id || photo.id === id);
     const now = Date.now();
-    for (const photo of going) photo.away = now;
+    for (const photo of going) {
+      photo.away = now;
+      if (id) photo.thrown = true;
+    }
     writeJson(photosFile, photos);
     if (going.length) say({ kind: "gone", ids: going.map(({ id }) => id) });
   }
@@ -206,7 +233,10 @@ export function openStore(home = HOME) {
   function bringBack() {
     const last = Math.max(0, ...photos.map(({ away }) => away ?? 0));
     const back = photos.filter(({ away }) => last && away === last);
-    for (const photo of back) delete photo.away;
+    for (const photo of back) {
+      delete photo.away;
+      delete photo.thrown;
+    }
     writeJson(photosFile, photos);
     if (back.length) say({ kind: "back", photos: back });
   }
@@ -218,6 +248,18 @@ export function openStore(home = HOME) {
     save: write,
     agents: () => Object.values(agents).filter(({ at }) => at),
     all: shown,
+    /** Also what was cleared from the floor, but nothing that was thrown away. */
+    album: () => photos.filter(({ thrown }) => !thrown),
+    /** Has this very picture fallen a moment ago? */
+    has(image: Buffer) {
+      const kind = kindOf(image);
+      return photos.slice(-60).some(({ file }) => {
+        if (!file?.endsWith(`.${kind}`)) return false;
+        const path = join(pictures, file);
+        const size = statSync(path, { throwIfNoEntry: false })?.size;
+        return size === image.length && readFileSync(path).equals(image);
+      });
+    },
     putAway,
     bringBack,
     picture(id: string) {

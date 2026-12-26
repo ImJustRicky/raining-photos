@@ -121,9 +121,23 @@ test("photos can be put away and brought back", async () => {
 });
 
 test("only the newest photos are kept", () => {
-  for (let turn = 0; turn < 130; turn++)
-    store.add({ agent: "Many", message: `${turn}` });
-  assert.equal(store.all().length, 120);
+  const small = join(home, "small");
+  const few = openStore(small, 5);
+  for (let turn = 0; turn < 9; turn++)
+    few.add({ agent: "Many", message: `${turn}` });
+  assert.equal(few.all().length, 5);
+  assert.equal(few.all()[0]?.message, "4");
+});
+
+test("the album keeps what was cleared, not what was thrown away", async () => {
+  const kept = store.add({ agent: "Wren", message: "keep" });
+  const bad = store.add({ agent: "Wren", message: "bad" });
+  await fetch(`${address}/api/photos/${bad.id}`, { method: "DELETE" });
+  await fetch(`${address}/api/clear`, { method: "POST" });
+  const album = (await (await fetch(`${address}/api/album`)).json()) as Photo[];
+  assert.ok(album.some(({ id }) => id === kept.id));
+  assert.ok(!album.some(({ id }) => id === bad.id));
+  await fetch(`${address}/api/back`, { method: "POST" });
 });
 
 test("an agent can connect, share and look", async () => {

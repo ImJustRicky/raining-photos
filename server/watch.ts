@@ -1,6 +1,15 @@
-import { readdir, readFile, stat } from "node:fs/promises";
-import { basename, join } from "node:path";
-import { HOME, readJson, writeJson, type Status, type Store } from "./store.ts";
+import { existsSync } from "node:fs";
+import { mkdir, readdir, readFile, stat } from "node:fs/promises";
+import { homedir } from "node:os";
+import { basename, isAbsolute, join, resolve } from "node:path";
+import {
+  HOME,
+  readJson,
+  writeJson,
+  type State,
+  type Status,
+  type Store,
+} from "./store.ts";
 
 type Config = {
   folders: string[];
@@ -25,11 +34,48 @@ const named = (folder: string) => {
   return words.charAt(0).toUpperCase() + words.slice(1);
 };
 
+/** Adds a folder, or takes it off again. */
+export function watchFolder(folder: string, on: boolean) {
+  const config = readConfig();
+  const others = config.folders.filter((path) => path !== folder);
+  writeJson(configFile, {
+    ...config,
+    folders: on ? [...others, folder] : others,
+  });
+}
+
+/** A folder as a person types it. It is made if only the last part is missing. */
+export async function folderFor(typed: string) {
+  const path = typed
+    .trim()
+    .replace(/^["']|["']$/g, "")
+    .replace(/^~(?=$|[\\/])/, homedir());
+  if (!isAbsolute(path)) throw new Error("Start with ~/ or the whole path.");
+  const folder = resolve(path);
+  try {
+    if (!existsSync(folder)) await mkdir(folder);
+    await readdir(folder);
+  } catch {
+    throw new Error("That folder cannot be opened.");
+  }
+  return folder;
+}
+
+type Fresh = { path: string; folder: string; time: number };
+type WhoMade = (
+  path: string,
+  time: number,
+) => Promise<{ agent: string; job: string; state: State } | null>;
+
+/** So many fall at most when a whole heap arrives. */
+const AT_ONCE = 12;
+
 /**
  * For agents that cannot connect. One folder per agent, a picture in it, and a
- * line about it in a .txt file with the same name.
+ * line about it in a .txt file with the same name. Pictures that lie loose in
+ * the folder fall too.
  */
-export function watchFolders(store: Store) {
+export function watchFolders(store: Store, whoMade: WhoMade) {
   const seen = readJson<Record<string, number>>(seenFile, {});
   const waiting = new Map<string, string>();
 
@@ -50,54 +96,103 @@ export function watchFolders(store: Store) {
     writeJson(seenFile, seen);
   }
 
-  async function look(root: string) {
-    const fresh: { path: string; folder: string; time: number }[] = [];
-    for (const folder of await readdir(root, { withFileTypes: true })) {
-      if (!folder.isDirectory() || folder.name.startsWith(".")) continue;
-      const inside = join(root, folder.name);
-      await hear(inside);
-      for (const name of await readdir(inside)) {
-        if (!PICTURE.test(name) || name.startsWith(".")) continue;
-        const path = join(inside, name);
-        const { mtimeMs, size } = await stat(path);
-        if (seen[path] === mtimeMs) continue;
-        // Wait until the file has stopped growing and its line had time to come.
-        const state = `${mtimeMs} ${size}`;
-        if (waiting.get(path) === state)
-          fresh.push({ path, folder: inside, time: mtimeMs });
-        else waiting.set(path, state);
-      }
+  /** Pictures in here that came or changed, once they have stopped growing. */
+  async function news(folder: string, again: boolean) {
+    const fresh: Fresh[] = [];
+    for (const name of await readdir(folder)) {
+      if (!PICTURE.test(name) || name.startsWith(".")) continue;
+      const path = join(folder, name);
+      // A folder with thousands of old pictures is not looked through each time.
+      if (!again && seen[path] !== undefined) continue;
+      const now = await stat(path).catch(() => null);
+      if (!now?.isFile() || seen[path] === now.mtimeMs) continue;
+      const state = `${now.mtimeMs} ${now.size}`;
+      if (waiting.get(path) === state)
+        fresh.push({ path, folder, time: now.mtimeMs });
+      else waiting.set(path, state);
     }
-    for (const { path, folder, time } of fresh.sort(
-      (a, b) => a.time - b.time,
-    )) {
+    return fresh;
+  }
+
+  /** What lies in a folder when it is chosen is old, and stays where it is. */
+  async function begin(root: string, folders: string[]) {
+    for (const folder of [root, ...folders])
+      for (const name of await readdir(folder).catch(() => []))
+        if (PICTURE.test(name)) {
+          const path = join(folder, name);
+          const now = await stat(path).catch(() => null);
+          if (now) seen[path] = now.mtimeMs;
+        }
+    seen[root] = Date.now();
+    writeJson(seenFile, seen);
+  }
+
+  async function drop({ path, folder, time }: Fresh, loose: boolean) {
+    const image = await readFile(path);
+    if (store.has(image)) return;
+    const message = await readFile(path.replace(PICTURE, ".txt"), "utf8").catch(
+      () => "",
+    );
+    const photo = { message, image, at: time };
+    const maker = loose ? await whoMade(path, time) : null;
+    if (maker) return store.add({ ...photo, ...maker });
+    const who = readJson<{ name?: string; job?: string }>(
+      join(folder, "agent.json"),
+      {},
+    );
+    return store.add({
+      ...photo,
+      agent: who.name ?? named(basename(folder)),
+      job: who.job,
+      // Nobody knows who made it, so nobody is said to be at work.
+      quiet: loose && !who.name,
+    });
+  }
+
+  async function look(root: string) {
+    const entries = await readdir(root, { withFileTypes: true }).catch(
+      (error: NodeJS.ErrnoException) => {
+        // Not there yet: whatever comes into it later is new.
+        if (error.code === "ENOENT") seen[root] ??= Date.now();
+        throw error;
+      },
+    );
+    const folders = entries
+      .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
+      .map((entry) => join(root, entry.name));
+    if (!seen[root]) return begin(root, folders);
+    const fresh = await news(root, beat % 8 === 0);
+    for (const folder of folders) {
+      await hear(folder);
+      fresh.push(...(await news(folder, true).catch(() => [])));
+    }
+    fresh.sort((a, b) => a.time - b.time);
+    for (const { path, time } of fresh) {
       seen[path] = time;
       waiting.delete(path);
-      const who = readJson<{ name?: string; job?: string }>(
-        join(folder, "agent.json"),
-        {},
-      );
-      const line = path.replace(PICTURE, ".txt");
-      try {
-        store.add({
-          agent: who.name ?? named(basename(folder)),
-          job: who.job,
-          message: await readFile(line, "utf8").catch(() => ""),
-          image: await readFile(path),
-          at: time,
-        });
-      } catch (error) {
-        console.error(`${path}: ${(error as Error).message}`);
-      }
     }
+    // After a long pause, or a whole archive moved in: only the last few.
+    for (const one of fresh.slice(-AT_ONCE))
+      await drop(one, one.folder === root).catch((error: Error) =>
+        console.error(`${one.path}: ${error.message}`),
+      );
     if (fresh.length) writeJson(seenFile, seen);
   }
 
+  let stopped = false;
+  let beat = 0;
+  let before: string[] = [];
   const round = async () => {
-    for (const root of readConfig().folders)
-      await look(root).catch(() => undefined);
-    timer = setTimeout(round, 1500);
+    beat++;
+    const { folders } = readConfig();
+    for (const root of before) if (!folders.includes(root)) delete seen[root];
+    before = folders;
+    for (const root of folders) await look(root).catch(() => undefined);
+    if (!stopped) timer = setTimeout(round, 1500);
   };
   let timer = setTimeout(round, 0);
-  return () => clearTimeout(timer);
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+  };
 }

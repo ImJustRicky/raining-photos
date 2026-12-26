@@ -9,7 +9,7 @@ import {
 import { extname, join, normalize, sep } from "node:path";
 import { TYPES, type Kind } from "./kind.ts";
 import { writeJson, type Status, type Store } from "./store.ts";
-import { configFile, readConfig } from "./watch.ts";
+import { configFile, folderFor, readConfig, watchFolder } from "./watch.ts";
 import { imageOf, makeMcp, type Share } from "./tools.ts";
 
 /** Next to the built program, or in `dist` while working on it. */
@@ -22,6 +22,7 @@ const PAGE: Record<string, string> = {
   ".js": "text/javascript",
   ".css": "text/css",
   ".svg": "image/svg+xml",
+  ".jpg": "image/jpeg",
   ".woff2": "font/woff2",
 };
 const LONGEST_BODY = 36 * 1024 * 1024;
@@ -125,6 +126,19 @@ export function makeApp(store: Store) {
         mcp: `${address}/mcp`,
       });
     if (pathname === "/api/events") return events(request, response);
+    if (pathname === "/api/album") return send(response, 200, store.album());
+    if (pathname === "/api/folders") {
+      if (request.method === "POST") {
+        const { folder, on } = (await bodyOf(request)) as {
+          folder?: unknown;
+          on?: unknown;
+        };
+        if (typeof folder !== "string" || typeof on !== "boolean")
+          throw new Error("Say which folder.");
+        watchFolder(on ? await folderFor(folder) : folder, on);
+      }
+      return send(response, 200, readConfig().folders);
+    }
     if (pathname === "/api/photos") {
       if (request.method === "GET") return send(response, 200, store.all());
       if (request.method !== "POST")

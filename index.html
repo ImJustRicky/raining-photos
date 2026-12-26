@@ -20,6 +20,15 @@
         touch-action: none;
         outline: none;
       }
+      canvas {
+        transition: opacity 0.2s ease;
+      }
+      canvas.shelf {
+        outline: none !important;
+      }
+      canvas.away {
+        opacity: 0;
+      }
       canvas:focus-visible {
         outline: 3px solid #2a4fc4;
         outline-offset: -6px;
@@ -128,16 +137,80 @@
         overflow-y: auto;
         overscroll-behavior: contain;
       }
-      #agents label {
-        padding: 12px 16px;
+      #agents details {
         border-top: 1px solid rgb(0 0 0 / 14%);
         font:
           460 14px/1.35 "Schibsted Grotesk Variable",
           system-ui,
           sans-serif;
+      }
+      #agents summary {
+        padding: 12px 16px;
+        color: #5b616b;
+        list-style: none;
         cursor: pointer;
       }
-      #agents input {
+      #agents summary::-webkit-details-marker {
+        display: none;
+      }
+      #agents summary:hover,
+      #agents details[open] summary {
+        color: #000;
+      }
+      #agents summary:focus-visible {
+        outline: 3px solid #2a4fc4;
+        outline-offset: -3px;
+      }
+      #agents label {
+        display: block;
+        padding: 6px 16px;
+        cursor: pointer;
+      }
+      #folders {
+        padding: 6px 16px 16px;
+      }
+      #agents #folders label {
+        padding: 0 0 6px;
+      }
+      #folders ul {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      #folders li,
+      #folders div {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      #folders li span {
+        flex: 1;
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      #agents #folders button {
+        display: block;
+        width: auto;
+        padding: 8px 12px;
+        border: 0;
+        font-weight: 560;
+      }
+      #agents #folder {
+        flex: 1;
+        min-width: 0;
+        width: auto;
+        height: auto;
+        margin: 0;
+        padding: 7px 10px;
+        border: 1px solid rgb(0 0 0 / 30%);
+        font: inherit;
+      }
+      #agents #folders p {
+        padding: 8px 0 0;
+        font-size: 13px;
+        color: #5b616b;
+      }
+      #agents input[type="checkbox"] {
         width: 16px;
         height: 16px;
         margin: 0 10px 0 5px;
@@ -180,10 +253,8 @@
         background: var(--paper);
       }
       #agents .who {
-        overflow: hidden;
         color: #5b616b;
-        text-overflow: ellipsis;
-        white-space: nowrap;
+        overflow-wrap: anywhere;
       }
       #agents b {
         color: #000;
@@ -271,9 +342,34 @@
     ></canvas>
     <section id="agents" aria-label="Agents" hidden>
       <div class="list"></div>
-      <label
-        ><input type="checkbox" /> Let pictures fall that agents look at</label
-      >
+      <details>
+        <summary>Settings</summary>
+        <label
+          ><input type="checkbox" id="pictures" /> Let pictures fall that agents
+          look at</label
+        >
+        <label
+          ><input type="checkbox" id="tell" /> Notify me when an agent needs
+          me</label
+        >
+        <form id="folders">
+          <label for="folder">Let new pictures in a folder fall</label>
+          <ul></ul>
+          <div>
+            <input
+              id="folder"
+              value="~/Pictures/Agents"
+              spellcheck="false"
+              autocomplete="off"
+            />
+            <button>Watch</button>
+          </div>
+          <p>
+            Better a folder of its own than all of Downloads: private pictures
+            would fall too.
+          </p>
+        </form>
+      </details>
     </section>
     <nav id="bar" aria-label="Photos" data-held="no" data-still="no">
       <div class="floor">
@@ -287,7 +383,7 @@
           Agents <span id="count"></span>
         </button>
         <button type="button" data-do="tidy" title="T">Tidy up</button>
-        <button type="button" data-do="agent" title="G">By agent</button>
+        <button type="button" data-do="albums" title="B">Albums</button>
         <button type="button" data-do="toss" title="R">Toss</button>
         <button type="button" data-do="close">Bring new ones close</button>
         <button type="button" data-do="clear">Clear the floor</button>
