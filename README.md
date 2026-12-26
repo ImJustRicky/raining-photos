@@ -98,7 +98,13 @@ the pages with the arrows or the mouse wheel, and click a photo to see it close.
 | Toss everything         | R                                       |
 | Save the photo you hold | S                                       |
 | Throw it away           | Delete                                  |
+| Snow or fireworks       | X                                       |
 | Add your own            | drop a picture on the page, or paste    |
+
+![The new year, written in fireworks over the photos](docs/new-year.jpg)
+
+In December it snows a little when photos fall, and at New Year there are
+fireworks. The switch is in **Settings** under the list of agents.
 
 Photos cannot leave the screen. **Clear the floor** can be undone with **Bring
 back**.
@@ -207,6 +213,7 @@ is drawn, so an open page costs almost nothing.
 | `server/asks.ts`  | who waits for permission        |
 | `server/t3.ts`    | the threads in T3 Code          |
 | `src/albums.ts`   | the shelf and the albums        |
+| `src/party.ts`    | snow and fireworks              |
 
 To add another program, write one reader in `server/logs.ts`, add its folder in
 `server/found.ts`, and add a test in `server/found.test.ts`.

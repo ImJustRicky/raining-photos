@@ -1,3 +1,4 @@
+import { seasonIsOn, turnSeason } from "./season.ts";
 import { callsAreOn, turnCalls } from "./calls.ts";
 
 const send = (path: string, body: unknown) =>
@@ -13,6 +14,7 @@ export function makeSettings() {
     document.querySelector<Kind>(name)!;
   const pictures = find<HTMLInputElement>("#pictures");
   const tell = find<HTMLInputElement>("#tell");
+  const party = find<HTMLInputElement>("#party");
   const form = find<HTMLFormElement>("#folders");
   const typed = find<HTMLInputElement>("#folder");
   const note = form.querySelector("p")!;
@@ -22,6 +24,8 @@ export function makeSettings() {
     "change",
     () => void send("/api/settings", { pictures: pictures.checked }),
   );
+  party.checked = seasonIsOn();
+  party.addEventListener("change", () => turnSeason(party.checked));
   tell.addEventListener("change", async () => {
     const wanted = tell.checked;
     tell.checked = await turnCalls(wanted);

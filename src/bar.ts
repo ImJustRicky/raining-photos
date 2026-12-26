@@ -3,6 +3,7 @@ import type { makeHands } from "./hands.ts";
 import { makeAgents } from "./agents.ts";
 import type { Albums } from "./albums.ts";
 import type { Calls } from "./calls.ts";
+import type { Season } from "./season.ts";
 
 const STILL = 3500;
 
@@ -13,6 +14,7 @@ export function makeBar(
   wake: () => void,
   calls: Calls,
   shelf: { now: () => Albums | null; show: (yes: boolean) => void },
+  season: Season,
 ) {
   const bar = document.querySelector<HTMLElement>("#bar")!;
   const find = (name: string) =>
@@ -56,8 +58,10 @@ export function makeBar(
       agents.open(false);
       shelf.show(!reading());
     },
+    party: season.again,
     toss() {
       hands.putDown();
+      season.shake();
       if (fall.order() === "pile") fall.toss();
       else fall.show("pile");
       draw();
@@ -95,6 +99,7 @@ export function makeBar(
     b: "albums",
     r: "toss",
     s: "save",
+    x: "party",
     Backspace: "remove",
     Delete: "remove",
   };
@@ -150,7 +155,8 @@ export function makeBar(
         album.enter();
       else if (event.key === "Escape") {
         if (!album.back()) shelf.show(false);
-      } else if (action === "albums" || action === "save") actions[action]?.();
+      } else if (action && ["albums", "save", "party"].includes(action))
+        actions[action]?.();
       return;
     }
     if (action && !typing) actions[action]?.();

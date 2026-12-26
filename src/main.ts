@@ -5,6 +5,7 @@ import { makeBar } from "./bar.ts";
 import { makeCalls } from "./calls.ts";
 import { makeFall, type Sheet } from "./fall.ts";
 import { makeHands } from "./hands.ts";
+import { makeSeason } from "./season.ts";
 import { makeRoom } from "./room.ts";
 
 /** So many of the latest photos fall when the page opens. */
@@ -82,12 +83,25 @@ const hands = makeHands(
   () => bar.draw(),
   elsewhere,
 );
+const season = makeSeason(
+  canvas,
+  calm,
+  elsewhere,
+  () => !!hands.held() || !!albums?.reading(),
+);
 const calls = makeCalls();
 if (import.meta.env.DEV) Object.assign(window, { fall, room, hands });
-const bar = makeBar(fall, hands, wake, calls, {
-  now: () => albums,
-  show: (yes) => void toAlbums(yes),
-});
+const bar = makeBar(
+  fall,
+  hands,
+  wake,
+  calls,
+  {
+    now: () => albums,
+    show: (yes) => void toAlbums(yes),
+  },
+  season,
+);
 
 const known = new Set<string>();
 const coming: { photo: Photo; live: boolean }[] = [];
@@ -109,7 +123,10 @@ async function rain() {
     picture?.close();
     bar.draw();
     wake();
-    if (live) calls.fell();
+    if (live) {
+      calls.fell();
+      season.fell();
+    }
     if (live && elsewhere()) void albums?.load();
     if (
       live &&
