@@ -123,10 +123,7 @@ async function rain() {
     picture?.close();
     bar.draw();
     wake();
-    if (live) {
-      calls.fell();
-      season.fell();
-    }
+    if (live) calls.fell();
     if (live && elsewhere()) void albums?.load();
     if (
       live &&

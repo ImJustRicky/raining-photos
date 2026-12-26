@@ -22,6 +22,7 @@ export function makeAgents(
   only: () => string | null,
   choose: (agent: string) => void,
   calls: Calls,
+  busy: (working: number) => void,
 ) {
   const panel = document.querySelector<HTMLElement>("#agents")!;
   const list = panel.querySelector<HTMLElement>(".list")!;
@@ -71,6 +72,7 @@ export function makeAgents(
     count.textContent = String(
       seen.filter((agent) => agent.state !== "done" && !isQuiet(agent)).length,
     );
+    busy(seen.filter((agent) => rank(agent) === 1).length);
     if (panel.hidden) return;
     const wanted = seen.map((agent) => {
       const { name, job, program, paper, doing, progress, state, at } = agent;

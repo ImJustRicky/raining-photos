@@ -9,10 +9,8 @@ const COLORS = [
   "#6b2d5c",
   "#f47c20",
 ];
-/** Flakes in a second on a screen of 1440 points. */
-const THICK = 24;
-const REST = 11;
-const MELT = 2.5;
+const REST = 16;
+const MELT = 6;
 
 type Flake = {
   x: number;
@@ -26,6 +24,8 @@ type Flake = {
   speed: number;
   sway: number;
   lies: number;
+  /** Is it on the lower layer yet? */
+  down: boolean;
   /** Set once it is swept away. */
   gone: { x: number; y: number; left: number } | null;
 };
@@ -43,47 +43,59 @@ type Spark = {
 };
 type Rocket = { x: number; y: number; vy: number; to: number; color: string };
 
-/** Snow is white and so is the floor, so flakes are cut from pale blue ice. */
-function cutFlake(arms: number) {
+function blob(
+  pen: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+  color: string,
+  strong: number,
+) {
+  const shade = pen.createRadialGradient(x, y, 0, x, y, size);
+  shade.addColorStop(0, `rgb(${color} / ${strong}%)`);
+  shade.addColorStop(0.5, `rgb(${color} / ${strong * 0.75}%)`);
+  shade.addColorStop(1, `rgb(${color} / 0%)`);
+  pen.fillStyle = shade;
+  pen.fillRect(x - size, y - size, size * 2, size * 2);
+}
+
+/**
+ * Snow is a loose clump of crystals, never round and never a star. The floor is
+ * white too, so what shows there is the cool shade on its far side.
+ */
+function cutClump() {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 96;
   const pen = canvas.getContext("2d")!;
-  pen.translate(48, 48);
-  pen.lineCap = "round";
-  const draw = (width: number, color: string) => {
-    pen.lineWidth = width;
-    pen.strokeStyle = color;
-    for (let arm = 0; arm < 6; arm++) {
-      pen.rotate(TURN / 6);
-      pen.beginPath();
-      pen.moveTo(0, 0);
-      pen.lineTo(0, -40);
-      for (let twig = 0; twig < arms; twig++) {
-        const at = -16 - twig * (22 / arms);
-        const long = 13 - twig * 3;
-        pen.moveTo(-long * 0.8, at - long * 0.7);
-        pen.lineTo(0, at);
-        pen.lineTo(long * 0.8, at - long * 0.7);
-      }
-      pen.stroke();
-    }
-  };
-  draw(9, "#86acd6");
-  draw(4.5, "#f4faff");
+  const long = random(0.5, 1);
+  const bits = Array.from({ length: 16 }, () => {
+    const way = random(0, TURN);
+    const out = random(0, 1) ** 0.8 * 24;
+    return {
+      x: 48 + Math.cos(way) * out,
+      y: 48 + Math.sin(way) * out * long,
+      size: random(8, 17),
+    };
+  });
+  for (const { x, y, size } of bits)
+    blob(pen, x + 3, y + 4, size * 1.15, "112 132 164", 30);
+  for (const { x, y, size } of bits) blob(pen, x, y, size, "252 253 255", 85);
   return canvas;
 }
-function cutBall() {
+
+function resized(from: HTMLCanvasElement, size: number) {
   const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 96;
+  canvas.width = canvas.height = size;
   const pen = canvas.getContext("2d")!;
-  const shade = pen.createRadialGradient(40, 38, 4, 48, 48, 30);
-  shade.addColorStop(0, "#fff");
-  shade.addColorStop(0.55, "#e9f2fc");
-  shade.addColorStop(0.9, "#a9c5e4");
-  shade.addColorStop(1, "rgb(169 197 228 / 0%)");
-  pen.fillStyle = shade;
-  pen.fillRect(0, 0, 96, 96);
+  pen.imageSmoothingQuality = "high";
+  pen.drawImage(from, 0, 0, size, size);
   return canvas;
+}
+
+/** The same out of focus, as anything very close to the eye. */
+function blurred(sharp: HTMLCanvasElement) {
+  const small = resized(sharp, 9);
+  return resized(small, 48);
 }
 
 function cutShadow() {
@@ -106,12 +118,18 @@ export function makeParty(
   /** Nobody wants snow on what they are reading. */
   reading: () => boolean,
 ) {
-  const canvas = document.createElement("canvas");
-  canvas.ariaHidden = "true";
-  canvas.style.cssText = "position:fixed;inset:0;pointer-events:none";
-  floor.after(canvas);
-  const pen = canvas.getContext("2d")!;
-  const looks = [cutFlake(1), cutFlake(2), cutFlake(3), cutBall()];
+  const layer = () => {
+    const canvas = document.createElement("canvas");
+    canvas.ariaHidden = "true";
+    canvas.style.cssText = "position:fixed;inset:0;pointer-events:none";
+    floor.after(canvas);
+    return canvas.getContext("2d")!;
+  };
+  const pen = layer();
+  /** Snow that lies is drawn a few times in a second, not in every picture. */
+  const ground = layer();
+  const looks = Array.from({ length: 14 }, () => resized(cutClump(), 24));
+  const soft = looks.map(blurred);
   const shadow = cutShadow();
 
   let flakes: Flake[] = [];
@@ -119,18 +137,23 @@ export function makeParty(
   let rockets: Rocket[] = [];
   let queue: { at: number; run: () => void }[] = [];
   let clock = 0;
+  /** Flakes in a second on a screen of 1440 points. */
   let snowing = 0;
   let owed = 0;
   let last = 0;
   let frame = 0;
+  let drawn = -1;
 
   function resize() {
     // A very wide screen is not worth four times the work.
     const most = Math.sqrt(5e6 / (innerWidth * innerHeight));
     const sharp = Math.min(devicePixelRatio, 2, Math.max(1, most));
-    canvas.width = innerWidth * sharp;
-    canvas.height = innerHeight * sharp;
-    pen.setTransform(sharp, 0, 0, sharp, 0, 0);
+    for (const one of [pen, ground]) {
+      one.canvas.width = innerWidth * sharp;
+      one.canvas.height = innerHeight * sharp;
+      one.setTransform(sharp, 0, 0, sharp, 0, 0);
+    }
+    drawn = -1;
   }
   addEventListener("resize", resize);
   resize();
@@ -143,28 +166,36 @@ export function makeParty(
 
   function sweep(flake: Flake, x: number, y: number) {
     flake.gone ??= { x, y, left: 0.9 };
+    if (flake.lies) drawn = -1;
   }
 
   function snow(seconds: number) {
     const past = shelf();
     const hush = reading();
     if (snowing > 0) {
-      snowing -= seconds;
-      owed += hush ? 0 : seconds * THICK * (innerWidth / 1440);
+      owed += hush ? 0 : seconds * snowing * Math.sqrt(innerWidth / 1440);
       for (; owed >= 1; owed--)
         flakes.push({
           x: random(-0.02, 1.02) * innerWidth,
           y: random(0, 1) * innerHeight,
-          size: random(9, 25) * (Math.random() < 0.12 ? 1.7 : 1),
+          // Many small ones, few large ones.
+          size: 5 + random(0, 1) ** 2.5 * 11,
           look: Math.floor(random(0, looks.length)),
-          turn: random(0, TURN),
-          spin: random(-1.4, 1.4),
+          // The light stays where it is, so they hardly turn.
+          turn: random(-0.4, 0.4),
+          spin: random(-0.05, 0.05),
           high: 1,
-          speed: random(0.17, 0.3),
+          speed: random(0.1, 0.17),
           sway: random(0, TURN),
           lies: 0,
+          down: false,
           gone: null,
         });
+    }
+    const again = drawn < 0 || clock - drawn > 0.25;
+    if (again) {
+      drawn = clock;
+      ground.clearRect(0, 0, innerWidth, innerHeight);
     }
     flakes = flakes.filter((flake) => {
       if (hush) sweep(flake, 0, 60);
@@ -177,8 +208,16 @@ export function makeParty(
       } else if (flake.high > 0) {
         flake.high = Math.max(0, flake.high - flake.speed * seconds);
         flake.turn += flake.spin * seconds;
-        if (past && !flake.high) return false;
       } else flake.lies += seconds;
+      const lies = !gone && !flake.high;
+      if (lies && past) {
+        drawn = -1;
+        return false;
+      }
+      // It stays on the upper layer until the lower one is drawn again.
+      if (lies && !again && flake.down) return true;
+      flake.down = lies && again;
+      const on = lies && again ? ground : pen;
       const melt = Math.min(1, (REST + MELT - flake.lies) / MELT);
       const { high, size } = flake;
       const seen =
@@ -186,18 +225,22 @@ export function makeParty(
         melt *
         Math.min(1, (gone?.left ?? 1) / 0.6);
       if (seen <= 0) return !gone && flake.lies < REST;
-      const sway = Math.sin(clock * 1.3 + flake.sway) * 26 * high;
+      const sway =
+        (Math.sin(clock * 0.9 + flake.sway) * 22 +
+          Math.sin(clock * 2.3 + flake.sway * 3) * 7 +
+          Math.sin(clock * 0.21) * 40) *
+        high;
       const x = past
         ? flake.x + sway
         : flake.x + (flake.x - innerWidth / 2) * high * 0.5 + sway;
       const y = past
         ? (1 - high) * (innerHeight + 80) - 40
         : flake.y + (flake.y - innerHeight * 0.7) * high * 0.6 - high * 90;
-      const wide = size * (past ? 1.3 : (1 + high * 1.5) * (0.6 + 0.4 * melt));
+      const wide = size * (past ? 1.2 : (1 + high * 1.6) * (0.5 + 0.5 * melt));
       if (!past && !gone) {
         const dark = wide * (0.9 + high * 1.1);
-        pen.globalAlpha = seen * (0.5 - high * 0.36);
-        pen.drawImage(
+        on.globalAlpha = seen * (0.42 - high * 0.34);
+        on.drawImage(
           shadow,
           flake.x + 2 + high * 70 - dark / 2,
           flake.y + 3 + high * 90 - dark / 2,
@@ -205,15 +248,22 @@ export function makeParty(
           dark,
         );
       }
-      pen.globalAlpha = seen;
-      pen.translate(x, y);
-      pen.rotate(flake.turn);
-      pen.drawImage(looks[flake.look]!, -wide / 2, -wide / 2, wide, wide);
-      pen.rotate(-flake.turn);
-      pen.translate(-x, -y);
+      const near = past ? size > 11 : high > 0.55;
+      on.globalAlpha = seen * (near ? 0.75 : 1);
+      on.translate(x, y);
+      on.rotate(flake.turn);
+      on.drawImage(
+        (near ? soft : looks)[flake.look]!,
+        -wide / 2,
+        -wide / 2,
+        wide,
+        wide,
+      );
+      on.rotate(-flake.turn);
+      on.translate(-x, -y);
       return true;
     });
-    pen.globalAlpha = 1;
+    pen.globalAlpha = ground.globalAlpha = 1;
   }
 
   const color = () => COLORS[Math.floor(random(0, COLORS.length))]!;
@@ -247,7 +297,7 @@ export function makeParty(
   };
 
   /** The sparks of one large burst find their place in the new year. */
-  function write(year: number) {
+  function write(year: string) {
     const paper = document.createElement("canvas");
     const wide = (paper.width = 220);
     const high = (paper.height = 90);
@@ -255,7 +305,7 @@ export function makeParty(
     ink.font = '900 88px "Schibsted Grotesk Variable", sans-serif';
     ink.textAlign = "center";
     ink.textBaseline = "middle";
-    ink.fillText(String(year), wide / 2, high / 2 + 4, wide - 6);
+    ink.fillText(year, wide / 2, high / 2 + 4, wide - 6);
     const { data } = ink.getImageData(0, 0, wide, high);
     const scale = Math.min(
       (innerWidth * 0.8) / wide,
@@ -343,6 +393,11 @@ export function makeParty(
 
   function tick(now: number) {
     const seconds = Math.min(0.05, (now - last) / 1000);
+    // Snow alone is slow, and half the pictures are enough.
+    if (now - last < 25 && !sparks.length && !rockets.length) {
+      frame = requestAnimationFrame(tick);
+      return;
+    }
     last = now;
     clock += seconds;
     pen.clearRect(0, 0, innerWidth, innerHeight);
@@ -351,6 +406,7 @@ export function makeParty(
     const busy =
       snowing > 0 ||
       flakes.length + sparks.length + rockets.length + queue.length > 0;
+    if (!busy) ground.clearRect(0, 0, innerWidth, innerHeight);
     frame = busy ? requestAnimationFrame(tick) : 0;
   }
 
@@ -373,18 +429,14 @@ export function makeParty(
   );
 
   return {
-    snow(long: number) {
-      snowing = Math.max(snowing, long);
-      wake();
-    },
-    rocket() {
-      launch();
-      wake();
+    /** How thick it snows from now on. Zero lets the last flakes fall. */
+    snow(thick: number) {
+      snowing = thick;
+      if (thick) wake();
     },
     /** Many rockets, and the number of the year. */
-    show(year: number) {
+    show(year: string) {
       if (queue.length) return;
-      snowing = 0;
       for (const flake of flakes)
         sweep(flake, random(-300, 300), random(-300, 300));
       for (let index = 0; index < 22; index++)

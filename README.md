@@ -98,13 +98,14 @@ the pages with the arrows or the mouse wheel, and click a photo to see it close.
 | Toss everything         | R                                       |
 | Save the photo you hold | S                                       |
 | Throw it away           | Delete                                  |
-| Snow or fireworks       | X                                       |
+| Fireworks, on any day   | X                                       |
 | Add your own            | drop a picture on the page, or paste    |
 
 ![The new year, written in fireworks over the photos](docs/new-year.jpg)
 
-In December it snows a little when photos fall, and at New Year there are
-fireworks. The switch is in **Settings** under the list of agents.
+In December it snows while agents work: the more of them, the more snow. When all
+are done, it stops. At midnight on New Year, by your own clock, there are
+fireworks. Both can be turned off in **Settings** under the list of agents.
 
 Photos cannot leave the screen. **Clear the floor** can be undone with **Bring
 back**.

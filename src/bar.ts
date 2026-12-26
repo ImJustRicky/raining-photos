@@ -29,6 +29,7 @@ export function makeBar(
       wake();
     },
     calls,
+    season.busy,
   );
   calls.answer(() => {
     agents.open(true);

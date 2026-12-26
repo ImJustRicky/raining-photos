@@ -1,21 +1,15 @@
 import type { makeParty } from "./party.ts";
 
-type Party = "snow" | "fireworks";
-
-/** What is celebrated on this day, if anything. */
-export function partyOn(day: Date): Party | null {
-  const month = day.getMonth();
-  const date = day.getDate();
-  if ((month === 11 && date === 31) || (month === 0 && date === 1))
-    return "fireworks";
-  return month === 11 ? "snow" : null;
-}
+/** More would only be in the way. */
+const MOST = 20;
 
 export const seasonIsOn = () => localStorage.getItem("party") !== "no";
-export const turnSeason = (on: boolean) =>
+export function turnSeason(on: boolean) {
   localStorage.setItem("party", on ? "yes" : "no");
+  dispatchEvent(new Event("season"));
+}
 
-/** Decides when something silly happens over the page. */
+/** Quiet snow while agents work, and one show when the year begins. */
 export function makeSeason(
   floor: HTMLCanvasElement,
   calm: boolean,
@@ -23,48 +17,47 @@ export function makeSeason(
   reading: () => boolean,
 ) {
   let party: ReturnType<typeof makeParty> | null = null;
+  let working = 0;
   const start = async () => {
     const { makeParty } = await import("./party.ts");
     return (party ??= makeParty(floor, shelf, reading));
   };
-  /** In December the next year is the one to look forward to. */
-  const year = () => {
-    const today = new Date();
-    return today.getFullYear() + (today.getMonth() === 11 ? 1 : 0);
-  };
-  const today = () =>
-    seasonIsOn() && !calm && !document.hidden ? partyOn(new Date()) : null;
 
-  async function open() {
-    const kind = today();
-    if (kind === "snow") (await start()).snow(18);
-    if (kind === "fireworks") (await start()).show(year());
+  /** The more agents work, the more it snows. When all are done, it stops. */
+  async function snow() {
+    const wanted =
+      seasonIsOn() && !calm && new Date().getMonth() === 11 && working;
+    if (!wanted) return party?.snow(0);
+    (await start()).snow(5 + Math.min(working, MOST) * 1.5);
   }
-  void open();
+  addEventListener("season", () => void snow());
 
-  // Whoever still has the page open at midnight sees the year change.
-  let now = new Date().getFullYear();
-  setInterval(() => {
-    if (document.hidden || now === new Date().getFullYear()) return;
-    now = new Date().getFullYear();
-    void open();
-  }, 1000);
+  /** At midnight, or when the page is first seen on that day. Only once. */
+  async function newYear() {
+    const today = new Date();
+    if (today.getMonth() || today.getDate() !== 1) return;
+    const year = String(today.getFullYear());
+    if (!seasonIsOn() || calm || document.hidden) return;
+    if (localStorage.getItem("year") === year) return;
+    localStorage.setItem("year", year);
+    void snow();
+    (await start()).show(year);
+  }
+  void newYear();
+  setInterval(() => void newYear(), 1000);
 
-  let next: Party | null = null;
   return {
-    async fell() {
-      const kind = today();
-      if (kind === "snow") (await start()).snow(9);
-      if (kind === "fireworks") (await start()).rocket();
+    /** Hears how many agents are at work right now. */
+    busy(count: number) {
+      working = count;
+      void snow();
     },
     shake: () => party?.shake(),
-    /** On any day, by key: one after the other. */
+    /** The show on any day, by key. */
     async again() {
-      const kind = next ?? partyOn(new Date()) ?? "snow";
-      next = kind === "snow" ? "fireworks" : "snow";
-      const here = await start();
-      if (kind === "snow") here.snow(18);
-      else here.show(year());
+      const today = new Date();
+      const next = today.getFullYear() + (today.getMonth() === 11 ? 1 : 0);
+      (await start()).show(String(next));
     },
   };
 }
