@@ -1,0 +1,74 @@
+[
+  {
+    "picture": "ceramics.jpg",
+    "agent": "Juniper",
+    "job": "Shop website",
+    "message": "The front page is up. The vases are drawn, no stock photos needed.",
+    "progress": 35
+  },
+  {
+    "picture": "energy.jpg",
+    "agent": "Otis",
+    "job": "Energy report",
+    "message": "Power use of the last 30 days. The heating is the thick orange one.",
+    "progress": 60
+  },
+  {
+    "picture": "weather.jpg",
+    "agent": "Wren",
+    "job": "Weather app",
+    "message": "Sun, rain and night. The sky is the whole screen now.",
+    "progress": 80
+  },
+  {
+    "picture": "poster.jpg",
+    "agent": "Mabel",
+    "job": "Festival poster",
+    "message": "Third try. The big circles are the drum, seen from above.",
+    "progress": 50
+  },
+  {
+    "picture": "still-life.jpg",
+    "agent": "Pico",
+    "job": "3D scene",
+    "message": "First light on the scene. Glass and stone work, the table is next.",
+    "progress": 30
+  },
+  {
+    "picture": "route.jpg",
+    "agent": "Atlas",
+    "job": "Bike map",
+    "message": "The new route avoids both big roads. Is 4 minutes longer all right?",
+    "progress": 90,
+    "state": "waiting"
+  },
+  {
+    "picture": "player.jpg",
+    "agent": "Wren",
+    "job": "Music player",
+    "message": "Player with the new cover. Long song names no longer push the buttons out.",
+    "progress": 65
+  },
+  {
+    "picture": "form.jpg",
+    "agent": "Juniper",
+    "job": "Checkout",
+    "message": "Before on the left, after on the right: eleven fields became four.",
+    "progress": 85
+  },
+  {
+    "picture": "sleep.jpg",
+    "agent": "Otis",
+    "job": "Sleep study",
+    "message": "A year of sleep, one square per night. August was warm.",
+    "progress": 100,
+    "state": "done"
+  },
+  {
+    "picture": "icons.jpg",
+    "agent": "Mabel",
+    "job": "Icon set",
+    "message": "Twelve icons, all from circles and straight lines.",
+    "progress": 45
+  }
+]

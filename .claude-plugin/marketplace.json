@@ -1,0 +1,12 @@
+{
+  "name": "raining-photos",
+  "description": "Watch your agents work: their photos rain onto a white 3D floor.",
+  "owner": { "name": "ImJustRicky" },
+  "plugins": [
+    {
+      "name": "raining-photos",
+      "source": "./",
+      "description": "Photos of your agents' work rain onto a white 3D floor while you watch."
+    }
+  ]
+}

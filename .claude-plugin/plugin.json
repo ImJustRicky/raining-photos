@@ -1,0 +1,14 @@
+{
+  "name": "raining-photos",
+  "description": "Photos of your agents' work rain onto a white 3D floor while you watch.",
+  "version": "1.0.0",
+  "author": { "name": "ImJustRicky" },
+  "homepage": "https://github.com/ImJustRicky/raining-photos",
+  "license": "MIT",
+  "mcpServers": {
+    "raining-photos": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/dist/rain.js", "mcp"]
+    }
+  }
+}

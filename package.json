@@ -1,0 +1,35 @@
+{
+  "name": "raining-photos",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A white floor where your agents' progress photos rain down.",
+  "type": "module",
+  "bin": {
+    "raining-photos": "dist/rain.js"
+  },
+  "scripts": {
+    "start": "node server/rain.ts serve",
+    "dev": "vite",
+    "build": "vite build && esbuild server/rain.ts --bundle --platform=node --format=esm --target=node20 --outfile=dist/rain.js --banner:js=\"import{createRequire}from'node:module';const require=createRequire(import.meta.url);\"",
+    "check": "tsc --noEmit",
+    "test": "node --test \"server/*.test.ts\"",
+    "format": "prettier --write ."
+  },
+  "devDependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
+    "@fontsource-variable/schibsted-grotesk": "^6.0.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@types/node": "^22.20.8",
+    "@types/three": "^0.188.0",
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.1",
+    "prettier": "^3.10.3",
+    "three": "^0.188.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "zod": "^4.6.7"
+  },
+  "engines": {
+    "node": ">=20.11"
+  }
+}
