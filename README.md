@@ -215,6 +215,7 @@ is drawn, so an open page costs almost nothing.
 | `server/t3.ts`    | the threads in T3 Code          |
 | `src/albums.ts`   | the shelf and the albums        |
 | `src/party.ts`    | snow and fireworks              |
+| `src/snow.ts`     | draws the snow all at once      |
 
 To add another program, write one reader in `server/logs.ts`, add its folder in
 `server/found.ts`, and add a test in `server/found.test.ts`.

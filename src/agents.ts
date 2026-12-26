@@ -69,9 +69,10 @@ export function makeAgents(
     calls.hear(
       seen.filter(({ state }) => state === "waiting").map(({ name }) => name),
     );
-    count.textContent = String(
+    const many = String(
       seen.filter((agent) => agent.state !== "done" && !isQuiet(agent)).length,
     );
+    if (count.textContent !== many) count.textContent = many;
     busy(seen.filter((agent) => rank(agent) === 1).length);
     if (panel.hidden) return;
     const wanted = seen.map((agent) => {
@@ -112,6 +113,15 @@ export function makeAgents(
   }
   setInterval(draw, 15_000);
 
+  /** Many agents have news many times in a second. Once is enough. */
+  let soon = 0;
+  function drawSoon() {
+    soon ||= window.setTimeout(() => {
+      soon = 0;
+      draw();
+    }, 400);
+  }
+
   return {
     draw,
     isOpen: () => !panel.hidden,
@@ -126,7 +136,7 @@ export function makeAgents(
     },
     hear(news: Agent[]) {
       for (const agent of news) agents.set(agent.name.toLowerCase(), agent);
-      draw();
+      drawSoon();
     },
   };
 }

@@ -22,7 +22,8 @@ export function makeCalls() {
         : names[0]
           ? `${names[0]} needs you`
           : title;
-    document.title = unseen ? `(${unseen}) ${needs}` : needs;
+    const text = unseen ? `(${unseen}) ${needs}` : needs;
+    if (document.title !== text) document.title = text;
   }
 
   function notify(name: string) {

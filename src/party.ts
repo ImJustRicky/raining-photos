@@ -1,3 +1,5 @@
+import { makeSnow } from "./snow.ts";
+
 const random = (from: number, to: number) => from + Math.random() * (to - from);
 const TURN = Math.PI * 2;
 /** The strongest papers. */
@@ -9,6 +11,7 @@ const COLORS = [
   "#6b2d5c",
   "#f47c20",
 ];
+const LOOKS = 14;
 const REST = 16;
 const MELT = 6;
 
@@ -17,15 +20,11 @@ type Flake = {
   y: number;
   size: number;
   look: number;
-  turn: number;
-  spin: number;
   /** 1 is close to the eye, 0 is on the floor. */
   high: number;
   speed: number;
   sway: number;
   lies: number;
-  /** Is it on the lower layer yet? */
-  down: boolean;
   /** Set once it is swept away. */
   gone: { x: number; y: number; left: number } | null;
 };
@@ -123,14 +122,11 @@ export function makeParty(
     canvas.ariaHidden = "true";
     canvas.style.cssText = "position:fixed;inset:0;pointer-events:none";
     floor.after(canvas);
-    return canvas.getContext("2d")!;
+    return canvas;
   };
-  const pen = layer();
-  /** Snow that lies is drawn a few times in a second, not in every picture. */
-  const ground = layer();
-  const looks = Array.from({ length: 14 }, () => resized(cutClump(), 24));
-  const soft = looks.map(blurred);
-  const shadow = cutShadow();
+  const pen = layer().getContext("2d")!;
+  const looks = Array.from({ length: LOOKS }, cutClump);
+  const air = makeSnow(layer(), [...looks, ...looks.map(blurred), cutShadow()]);
 
   let flakes: Flake[] = [];
   let sparks: Spark[] = [];
@@ -142,18 +138,15 @@ export function makeParty(
   let owed = 0;
   let last = 0;
   let frame = 0;
-  let drawn = -1;
 
   function resize() {
     // A very wide screen is not worth four times the work.
     const most = Math.sqrt(5e6 / (innerWidth * innerHeight));
-    const sharp = Math.min(devicePixelRatio, 2, Math.max(1, most));
-    for (const one of [pen, ground]) {
-      one.canvas.width = innerWidth * sharp;
-      one.canvas.height = innerHeight * sharp;
-      one.setTransform(sharp, 0, 0, sharp, 0, 0);
-    }
-    drawn = -1;
+    const sharp = Math.min(devicePixelRatio, 1.5, Math.max(1, most));
+    pen.canvas.width = innerWidth * sharp;
+    pen.canvas.height = innerHeight * sharp;
+    pen.setTransform(sharp, 0, 0, sharp, 0, 0);
+    air?.resize(sharp);
   }
   addEventListener("resize", resize);
   resize();
@@ -166,10 +159,10 @@ export function makeParty(
 
   function sweep(flake: Flake, x: number, y: number) {
     flake.gone ??= { x, y, left: 0.9 };
-    if (flake.lies) drawn = -1;
   }
 
   function snow(seconds: number) {
+    if (!air) return;
     const past = shelf();
     const hush = reading();
     if (snowing > 0) {
@@ -180,22 +173,13 @@ export function makeParty(
           y: random(0, 1) * innerHeight,
           // Many small ones, few large ones.
           size: 5 + random(0, 1) ** 2.5 * 11,
-          look: Math.floor(random(0, looks.length)),
-          // The light stays where it is, so they hardly turn.
-          turn: random(-0.4, 0.4),
-          spin: random(-0.05, 0.05),
+          look: Math.floor(random(0, LOOKS)),
           high: 1,
           speed: random(0.1, 0.17),
           sway: random(0, TURN),
           lies: 0,
-          down: false,
           gone: null,
         });
-    }
-    const again = drawn < 0 || clock - drawn > 0.25;
-    if (again) {
-      drawn = clock;
-      ground.clearRect(0, 0, innerWidth, innerHeight);
     }
     flakes = flakes.filter((flake) => {
       if (hush) sweep(flake, 0, 60);
@@ -204,20 +188,10 @@ export function makeParty(
         gone.left -= seconds;
         flake.x += gone.x * seconds;
         flake.y += gone.y * seconds;
-        flake.turn += 5 * seconds;
       } else if (flake.high > 0) {
         flake.high = Math.max(0, flake.high - flake.speed * seconds);
-        flake.turn += flake.spin * seconds;
       } else flake.lies += seconds;
-      const lies = !gone && !flake.high;
-      if (lies && past) {
-        drawn = -1;
-        return false;
-      }
-      // It stays on the upper layer until the lower one is drawn again.
-      if (lies && !again && flake.down) return true;
-      flake.down = lies && again;
-      const on = lies && again ? ground : pen;
+      if (past && !gone && !flake.high) return false;
       const melt = Math.min(1, (REST + MELT - flake.lies) / MELT);
       const { high, size } = flake;
       const seen =
@@ -237,33 +211,28 @@ export function makeParty(
         ? (1 - high) * (innerHeight + 80) - 40
         : flake.y + (flake.y - innerHeight * 0.7) * high * 0.6 - high * 90;
       const wide = size * (past ? 1.2 : (1 + high * 1.6) * (0.5 + 0.5 * melt));
-      if (!past && !gone) {
+      // High up, a shadow is too faint to be seen.
+      if (!past && !gone && high < 0.6) {
         const dark = wide * (0.9 + high * 1.1);
-        on.globalAlpha = seen * (0.42 - high * 0.34);
-        on.drawImage(
-          shadow,
-          flake.x + 2 + high * 70 - dark / 2,
-          flake.y + 3 + high * 90 - dark / 2,
+        air.add(
+          flake.x + 2 + high * 70,
+          flake.y + 3 + high * 90,
           dark,
-          dark,
+          LOOKS * 2,
+          seen * (0.42 - high * 0.34),
         );
       }
       const near = past ? size > 11 : high > 0.55;
-      on.globalAlpha = seen * (near ? 0.75 : 1);
-      on.translate(x, y);
-      on.rotate(flake.turn);
-      on.drawImage(
-        (near ? soft : looks)[flake.look]!,
-        -wide / 2,
-        -wide / 2,
+      air.add(
+        x,
+        y,
         wide,
-        wide,
+        flake.look + (near ? LOOKS : 0),
+        seen * (near ? 0.75 : 1),
       );
-      on.rotate(-flake.turn);
-      on.translate(-x, -y);
       return true;
     });
-    pen.globalAlpha = ground.globalAlpha = 1;
+    air.draw();
   }
 
   const color = () => COLORS[Math.floor(random(0, COLORS.length))]!;
@@ -336,6 +305,8 @@ export function makeParty(
   }
 
   function fire(seconds: number) {
+    if (!sparks.length && !rockets.length && !queue.length) return;
+    pen.clearRect(0, 0, innerWidth, innerHeight);
     queue = queue.filter(({ at, run }) => {
       if (at > clock) return true;
       run();
@@ -393,21 +364,22 @@ export function makeParty(
 
   function tick(now: number) {
     const seconds = Math.min(0.05, (now - last) / 1000);
-    // Snow alone is slow, and half the pictures are enough.
-    if (now - last < 25 && !sparks.length && !rockets.length) {
-      frame = requestAnimationFrame(tick);
-      return;
-    }
     last = now;
     clock += seconds;
-    pen.clearRect(0, 0, innerWidth, innerHeight);
     snow(seconds);
     fire(seconds);
     const busy =
       snowing > 0 ||
       flakes.length + sparks.length + rockets.length + queue.length > 0;
-    if (!busy) ground.clearRect(0, 0, innerWidth, innerHeight);
-    frame = busy ? requestAnimationFrame(tick) : 0;
+    if (!busy) frame = 0;
+    else if (sparks.length || rockets.length || queue.length)
+      frame = requestAnimationFrame(tick);
+    // Snow alone is slow, so fewer pictures are enough, and the page sleeps
+    // in between.
+    else
+      frame = window.setTimeout(() => {
+        frame = requestAnimationFrame(tick);
+      }, 30);
   }
 
   // The mouse sweeps the snow aside.
