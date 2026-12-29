@@ -1,4 +1,14 @@
+export const AUDIO = {
+  mp3: "audio/mpeg",
+  m4a: "audio/mp4",
+  aac: "audio/aac",
+  wav: "audio/wav",
+  ogg: "audio/ogg",
+  flac: "audio/flac",
+  webm: "audio/webm",
+} as const;
 export const TYPES = {
+  ...AUDIO,
   png: "image/png",
   jpg: "image/jpeg",
   gif: "image/gif",

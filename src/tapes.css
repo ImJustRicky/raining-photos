@@ -1,0 +1,420 @@
+#music {
+  outline: none;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  overflow: hidden;
+  background: radial-gradient(ellipse at top, #fff, #e6e6e6);
+  color: #202020;
+  font:
+    550 14px "Schibsted Grotesk Variable",
+    sans-serif;
+}
+#music * {
+  box-sizing: border-box;
+}
+#music button,
+#music a {
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  text-decoration: none;
+  background: none;
+  border: 0;
+  padding: 10px 12px;
+  white-space: nowrap;
+}
+#music button:not(.case):hover,
+#music a:hover {
+  background: #0001;
+}
+#music nav {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  padding: 5px;
+  background: white;
+  box-shadow:
+    0 8px 24px #0002,
+    0 0 0 1px #0001;
+  max-width: 96vw;
+  overflow: auto;
+  z-index: 3;
+}
+#music .chosen {
+  background: #202020;
+  color: white;
+}
+#rack {
+  height: calc(100% - 78px);
+  overflow: auto;
+  display: flex;
+  align-items: safe center;
+  justify-content: center;
+  padding: 4vw;
+}
+/* Everything in the rack is measured in true millimetres. Its pictures come
+   from models/rack.py: oak boards, clear cases, and the shadow of one. No board
+   is ever stretched. A row is 134 high, with the shelf below it. */
+#cases {
+  --mm: clamp(2.65px, 0.333vw, 4.65px);
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-wrap: wrap;
+  width: fit-content;
+  max-width: min(100%, 438 * var(--mm));
+  margin: auto;
+  overflow: clip;
+  padding: calc(15 * var(--mm)) calc(17 * var(--mm)) 0 calc(11 * var(--mm));
+  border-radius: calc(0.7 * var(--mm));
+  background:
+    url(/shelf/corner.webp) 100% 0 / calc(9 * var(--mm)) calc(15 * var(--mm))
+      no-repeat,
+    url(/shelf/top.webp) 0 0 / calc(429 * var(--mm)) calc(15 * var(--mm))
+      no-repeat,
+    url(/shelf/rows.webp) calc(9 * var(--mm)) calc(15 * var(--mm)) /
+      calc(420 * var(--mm)) calc(268 * var(--mm)) repeat-y;
+  box-shadow:
+    0 calc(0.4 * var(--mm)) calc(0.9 * var(--mm)) #2e1c1059,
+    0 calc(5 * var(--mm)) calc(9 * var(--mm)) calc(-1 * var(--mm)) #2e1c1052;
+}
+/* The two sides lie over the shadows of the cases. */
+#cases:after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: calc(15 * var(--mm)) 0 0;
+  border-radius: 0 0 calc(0.7 * var(--mm)) calc(0.7 * var(--mm));
+  background:
+    url(/shelf/left.webp) 0 0 / calc(9 * var(--mm)) calc(268 * var(--mm))
+      repeat-y,
+    url(/shelf/right.webp) 100% 0 / calc(9 * var(--mm)) calc(268 * var(--mm))
+      repeat-y;
+}
+/* A case is 17 wide, and its picture has 1 to spare on every side. */
+#cases .case {
+  position: relative;
+  width: calc(19 * var(--mm));
+  height: calc(115 * var(--mm));
+  margin: calc(10.5 * var(--mm)) calc((var(--air) - 0.5) * var(--mm))
+    calc(8.5 * var(--mm)) calc(var(--lean) * 1.7 * var(--mm));
+  padding: 0;
+  outline: none;
+}
+.case:before,
+.case i {
+  position: absolute;
+  rotate: calc(var(--lean) * -1deg);
+  transform-origin: calc(1 * var(--mm)) calc(114.5 * var(--mm));
+}
+/* Its shadow falls on the wood, but never on the case beside it. */
+.case:before {
+  content: "";
+  z-index: -1;
+  left: calc(-19 * var(--mm));
+  top: calc(-1.5 * var(--mm));
+  width: calc(57 * var(--mm));
+  height: calc(120 * var(--mm));
+  transform-origin: calc(20 * var(--mm)) calc(116 * var(--mm));
+  background: url(/shelf/shade.webp) 0 0 / 100% 100%;
+  pointer-events: none;
+}
+.case i {
+  inset: 0;
+  font-style: normal;
+}
+/* The card, right up to the edges, for they take its colour. On top of it all
+   that the plastic does to the light. */
+.case i:before,
+.case i:after {
+  content: "";
+  position: absolute;
+}
+.case i:before {
+  inset: calc(9 * var(--mm)) calc(1.4 * var(--mm)) calc(4 * var(--mm));
+  background: linear-gradient(
+    var(--case) calc(3.5 * var(--mm)),
+    #f7f2e6 calc(3.7 * var(--mm)) calc(74.3 * var(--mm)),
+    var(--case) calc(74.5 * var(--mm)) calc(74.8 * var(--mm)),
+    #f7f2e6 calc(75 * var(--mm)) calc(75.5 * var(--mm)),
+    var(--case) calc(75.7 * var(--mm))
+  );
+}
+.case i:after {
+  inset: 0;
+  /* In its two side walls one sees the colours of the cards next to it. */
+  background:
+    linear-gradient(
+        90deg,
+        #0000 calc(1.1 * var(--mm)),
+        color-mix(in srgb, var(--before, #0000) 38%, #0000)
+          calc(1.3 * var(--mm)) calc(1.9 * var(--mm)),
+        #0000 calc(2.2 * var(--mm)) calc(16.8 * var(--mm)),
+        color-mix(in srgb, var(--after, #0000) 38%, #0000)
+          calc(17.1 * var(--mm)) calc(17.7 * var(--mm)),
+        #0000 calc(17.9 * var(--mm))
+      )
+      0 calc(84 * var(--mm)) / 100% calc(26 * var(--mm)) no-repeat,
+    url(/shelf/cases.webp) var(--cut) 0 / 300% 100%;
+}
+.case:hover i,
+.case:focus-visible i {
+  transform: translateY(calc(-2.4 * var(--mm)));
+}
+#music .case:focus-visible i {
+  outline: 3px solid #2a4fc4;
+}
+.case strong,
+.case small {
+  position: absolute;
+  top: calc(15.5 * var(--mm));
+  height: calc(66 * var(--mm));
+  writing-mode: vertical-rl;
+  text-align: left;
+  font: 500 calc(4.7 * var(--mm)) / 1.1 monospace;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  left: calc(7.6 * var(--mm));
+}
+.case small {
+  font: 500 calc(2.8 * var(--mm)) / 1.1 monospace;
+  left: calc(3.6 * var(--mm));
+}
+.case span {
+  position: absolute;
+  inset: auto calc(3.4 * var(--mm)) calc(5.2 * var(--mm)) calc(2.2 * var(--mm));
+  height: calc(25 * var(--mm));
+  font: 500 calc(3 * var(--mm)) monospace;
+  display: grid;
+  place-content: center;
+  gap: calc(1.2 * var(--mm));
+}
+#openTape {
+  position: absolute;
+  inset: 0;
+  padding: 12px 10px 82px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  overflow: auto;
+  gap: 13px;
+  background: #fff;
+}
+#openTape figure {
+  flex: 0 1 auto;
+  width: 100%;
+  height: min(56vh, 72vw);
+  margin: 0;
+}
+canvas.tape {
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: grab;
+  touch-action: none;
+}
+canvas.tape.ready {
+  opacity: 1;
+}
+#openTape h2,
+#openTape p {
+  max-width: min(94vw, 780px);
+  overflow-wrap: anywhere;
+  text-align: center;
+  margin: 0;
+}
+#openTape p {
+  color: #555;
+}
+#openTape section,
+#openTape label,
+#openTape .transport > * {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#openTape input {
+  accent-color: #303031;
+  width: clamp(54px, 14vw, 108px);
+}
+#openTape .transport {
+  gap: clamp(2px, 1vw, 14px);
+}
+#openTape .transport > * {
+  padding: 0;
+  height: 42px;
+  min-width: 38px;
+  border-radius: 6px;
+}
+#openTape label {
+  gap: 7px;
+  margin: 0 8px;
+}
+#openTape time {
+  font-variant-numeric: tabular-nums;
+}
+#wave {
+  width: min(62vw, 380px);
+  height: 40px;
+  position: relative;
+  margin: 0 10px;
+}
+#wave input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0.01;
+  cursor: pointer;
+}
+#wave:focus-within {
+  outline: 2px solid blue;
+}
+#device {
+  position: absolute;
+  inset: 0;
+  background: #fff;
+}
+#device canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  opacity: 0;
+}
+#device canvas.ready {
+  opacity: 1;
+  transition: opacity 0.35s;
+}
+.readout,
+.switches,
+.works {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  max-width: 96vw;
+}
+.readout {
+  top: 18px;
+  pointer-events: none;
+}
+.readout strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.readout span {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  color: #555;
+}
+.switches {
+  bottom: 74px;
+  gap: 2px;
+  background: white;
+  box-shadow: 0 0 0 1px #0001;
+}
+#music .switches button {
+  padding: 9px 11px;
+}
+.switches button[aria-pressed]::before {
+  content: "";
+  display: inline-block;
+  background: #a4a5a5;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-right: 6px;
+}
+.switches button[aria-pressed="true"]::before {
+  background: #168463;
+}
+/* The same keys as on the machine, for who doesn't use a pointer. */
+.works {
+  bottom: 122px;
+  padding: 5px;
+  background: white;
+  box-shadow: 0 0 0 1px #0002;
+}
+.works:not(:focus-within),
+.hidden {
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.hidden {
+  position: absolute;
+}
+#music :focus-visible {
+  outline: 3px solid #2a4fc4;
+  outline-offset: -3px;
+}
+#music:focus-visible {
+  outline: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .case i {
+    transition: transform 0.2s;
+  }
+  #openTape figure {
+    animation: lift 0.4s cubic-bezier(0.2, 0.8, 0.25, 1);
+  }
+  canvas.tape.ready {
+    transition: opacity 0.35s;
+  }
+  @keyframes lift {
+    from {
+      transform: translate(var(--left), var(--top)) scale(0.3);
+      opacity: 0;
+    }
+  }
+}
+#rack {
+  isolation: isolate;
+}
+#rack[inert] {
+  visibility: hidden;
+}
+#music button.chosen:hover {
+  background: #282828;
+}
+#openTape h2 {
+  font-size: clamp(17px, 2.2vw, 24px);
+}
+#openTape [role="status"] {
+  max-width: 95%;
+  text-align: center;
+}
+@media (max-width: 600px) {
+  .readout {
+    flex-direction: column;
+    gap: 2px;
+  }
+  .readout strong {
+    max-width: 92vw;
+  }
+  #music .switches {
+    gap: 0;
+    font-size: 13px;
+  }
+  #music .switches button {
+    padding: 11px 8px;
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "about": "One sheet with everything that is printed. `from` is in the player's millimetres, `to` in parts of the sheet, from below.",
+  "blank": [0.485, 0.2],
+  "front": {
+    "side": "front",
+    "from": [-56, -44, 56, 44],
+    "to": [0, 0.2142857, 1, 1]
+  },
+  "back": {
+    "side": "back",
+    "from": [-24.2, -0.2, 36.2, 28.2],
+    "to": [0, 0, 0.45, 0.2116]
+  },
+  "right": {
+    "side": "right",
+    "from": [-44, 0, 44, 30],
+    "to": [0.52, 0, 0.88, 0.1227]
+  },
+  "board": {
+    "side": "back",
+    "from": [-25.8, 14.6, 4.6, 35.6],
+    "to": [0.52, 0.63, 0.79, 0.8165]
+  },
+  "sticker": {
+    "side": "back",
+    "from": [-46, -22.6, -34.6, -18.4],
+    "to": [0.52, 0.836, 0.62, 0.8528]
+  },
+  "cell": {
+    "about": "Once round a battery. It sits where the window is.",
+    "to": [0.2, 0.62, 0.5, 0.845]
+  }
+}

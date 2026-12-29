@@ -303,6 +303,23 @@
           system-ui,
           sans-serif;
       }
+      #listening {
+        position: fixed;
+        bottom: 74px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: white;
+        padding: 7px;
+        font: 14px system-ui;
+        white-space: nowrap;
+      }
+      #listening button {
+        background: black;
+        color: white;
+        border: 0;
+        padding: 8px 16px;
+        cursor: pointer;
+      }
       #drop {
         position: fixed;
         inset: 14px;
@@ -360,6 +377,15 @@
           ><input type="checkbox" id="hide" /> Hide names, words and pictures,
           for screen recordings</label
         >
+        <label
+          >Graphics
+          <select id="quality">
+            <option value="">Automatic</option>
+            <option value="light">Light</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+          </select></label
+        >
         <form id="folders">
           <label for="folder">Let new pictures in a folder fall</label>
           <ul></ul>
@@ -392,7 +418,10 @@
         </button>
         <button type="button" data-do="tidy" title="T">Tidy up</button>
         <button type="button" data-do="albums" title="B">Albums</button>
-        <button type="button" data-do="toss" title="R">Toss</button>
+        <button type="button" data-do="tapes" title="C">Tapes</button>
+        <button type="button" data-do="player" title="P">Player</button>
+        <button type="button" data-do="playback" hidden>Pause tape</button
+        ><button type="button" data-do="toss" title="R">Toss</button>
         <button type="button" data-do="close">Bring new ones close</button>
         <button type="button" data-do="clear">Clear the floor</button>
         <button type="button" data-do="back" hidden>Bring back</button>
@@ -407,6 +436,9 @@
         <button type="button" data-do="down" title="Escape">Put down</button>
       </div>
     </nav>
+    <div id="listening" hidden>
+      <button id="pause">Pause</button> <span role="status"></span>
+    </div>
     <div id="drop" hidden>Let go to drop it on the floor</div>
     <p id="said" aria-live="polite"></p>
     <script type="module" src="/src/main.ts"></script>

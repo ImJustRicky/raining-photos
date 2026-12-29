@@ -1,3 +1,4 @@
+import { deck, play, audio } from "./deck.ts";
 import * as THREE from "three";
 import { FLAT, turnOf, type Fall, type Sheet } from "./fall.ts";
 import { print } from "./print.ts";
@@ -88,6 +89,10 @@ export function makeHands(
     changed();
     said.textContent = [agent, job, message].filter(Boolean).join(". ");
     wake();
+    if (sheet.photo.tape) {
+      play(sheet.photo, [sheet.photo]);
+      return;
+    }
     const picture = sheet.photo.file ? await pictureOf(sheet.photo.id) : null;
     const sharp = Math.min(
       3200,
@@ -154,14 +159,14 @@ export function makeHands(
     if (!held) return false;
     const { layout, look } = held;
     const whole = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-    const bar = BAR / innerHeight;
+    const bar = (held.photo.tape ? 130 : BAR) / innerHeight;
     const high = whole * (0.97 - bar);
     const away = Math.max(
       layout.height / high,
       layout.width / (whole * 0.94 * camera.aspect),
     );
     goal
-      .set(0, (away * whole * bar) / 2, -away)
+      .set(0, (away * whole * bar) / 2, -away - (held.photo.tape ? 0.08 : 0))
       .applyMatrix4(camera.matrixWorld);
     lean.setFromEuler(new THREE.Euler(-pointer.y * 0.05, pointer.x * 0.07, 0));
     facing.copy(camera.quaternion).multiply(lean).multiply(TURN_UP);
@@ -170,10 +175,17 @@ export function makeHands(
     position.lerp(goal, near);
     quaternion.slerp(facing, near);
     look.bend.multiplyScalar(1 - near);
+    if (held.photo.tape) {
+      look.spin();
+      const title = deck.error || held.photo.tape.title;
+      if (said.textContent !== title) said.textContent = title;
+    }
     close += (1 - close) * near;
     look.clear = close * 0.9;
     return (
-      position.distanceTo(goal) > 0.001 || quaternion.angleTo(facing) > 0.003
+      (!!held.photo.tape && !audio.paused) ||
+      position.distanceTo(goal) > 0.001 ||
+      quaternion.angleTo(facing) > 0.003
     );
   }
 
@@ -204,7 +216,16 @@ export function makeHands(
     else canvas.style.cursor = "grabbing";
     if (held || grip) wake();
   });
-  const let_go = () => {
+  const let_go = (e: PointerEvent) => {
+    if (
+      grip?.drags &&
+      grip.sheet.photo.tape &&
+      document
+        .elementFromPoint(e.clientX, e.clientY)
+        ?.closest('[data-do="player"]')
+    ) {
+      dispatchEvent(new CustomEvent("insert", { detail: grip.sheet.photo }));
+    }
     if (elsewhere()) return;
     if (grip && !grip.drags) void pickUp(grip.sheet);
     grip = null;
@@ -220,7 +241,12 @@ export function makeHands(
     if (elsewhere()) return;
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     if ((event.target as Element).closest?.("#agents") && !held) return;
-    if (event.key === "ArrowLeft") step(-1);
+    if (held?.photo.tape && event.key === " ") {
+      if (audio.paused) {
+        play(held.photo);
+        wake();
+      } else audio.pause();
+    } else if (event.key === "ArrowLeft") step(-1);
     else if (
       event.key === "ArrowRight" ||
       ((event.key === " " || event.key === "Enter") &&

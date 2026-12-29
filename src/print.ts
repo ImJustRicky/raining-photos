@@ -1,3 +1,4 @@
+import { size } from "./machine/size.ts";
 import type { Photo } from "../server/store.ts";
 import { inkOn, paperOf } from "./papers.ts";
 
@@ -97,6 +98,13 @@ export function layoutOf(
   photo: Photo,
   picture: { width: number; height: number } | null,
 ) {
+  if (photo.tape)
+    return {
+      width: size.cassette.width / 100,
+      height: size.cassette.height / 100,
+      picture: null,
+      rows: [],
+    };
   if (!picture) {
     const { rows, bottom } = writingOf(photo, 1.5, 0.12, 0);
     const height = Math.max(1.1, bottom + 0.12);

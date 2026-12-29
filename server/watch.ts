@@ -21,7 +21,8 @@ type Config = {
 
 export const configFile = join(HOME, "config.json");
 const seenFile = join(HOME, "seen.json");
-const PICTURE = /\.(png|jpe?g|webp|gif|avif)$/i;
+const PICTURE =
+  /\.(png|jpe?g|webp|gif|avif|mp3|m4a|aac|wav|ogg|opus|flac|webm)$/i;
 
 export const readConfig = () =>
   ({
@@ -128,19 +129,20 @@ export function watchFolders(store: Store, whoMade: WhoMade) {
   }
 
   async function drop({ path, folder, time }: Fresh, loose: boolean) {
+    if ((await stat(path)).size > 25 * 1024 * 1024) return;
     const image = await readFile(path);
     if (store.has(image)) return;
     const message = await readFile(path.replace(PICTURE, ".txt"), "utf8").catch(
       () => "",
     );
-    const photo = { message, image, at: time };
+    const photo = { message, image, fileName: basename(path), at: time };
     const maker = loose ? await whoMade(path, time) : null;
-    if (maker) return store.add({ ...photo, ...maker });
+    if (maker) return store.receive({ ...photo, ...maker });
     const who = readJson<{ name?: string; job?: string }>(
       join(folder, "agent.json"),
       {},
     );
-    return store.add({
+    return store.receive({
       ...photo,
       agent: who.name ?? named(basename(folder)),
       job: who.job,

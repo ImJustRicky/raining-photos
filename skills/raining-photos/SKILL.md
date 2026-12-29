@@ -1,6 +1,6 @@
 ---
 name: raining-photos
-description: Show the person how work is going by dropping pictures onto their Raining Photos page. Use while doing longer work that can be looked at (interfaces, renders, charts, documents, games, videos), after each step worth seeing, and whenever they ask to see progress, screenshots or what the agents are up to.
+description: Show the person how work is going by dropping pictures and audio onto their Raining Photos page. Use while doing longer work that can be looked at (interfaces, renders, charts, documents, games, videos), after each step worth seeing, and whenever they ask to see progress, screenshots or what the agents are up to.
 ---
 
 # Raining Photos
@@ -8,6 +8,13 @@ description: Show the person how work is going by dropping pictures onto their R
 The person has a page open where photos of your work fall onto a white floor.
 Each agent has paper in its own colour. They look over now and then to see that
 things are moving, so a picture says more than a report.
+
+## Share a sound
+
+For audio you made, call `share_progress` with `agent`, a short `message`
+and `audio_path` instead of `image_path`. Use the absolute path to an MP3,
+M4A, AAC, WAV, Ogg, Opus, FLAC or WebM audio file up to 25 MB. It falls as
+a tape. Never share private recordings or music you do not have permission to share.
 
 ## Share a photo
 

@@ -1,3 +1,4 @@
+import { audio, play, stop, toggle, load } from "./deck.ts";
 import type { Fall, Order } from "./fall.ts";
 import type { makeHands } from "./hands.ts";
 import { makeAgents } from "./agents.ts";
@@ -49,7 +50,42 @@ export function makeBar(
     wake();
   }
 
+  const listen = document.querySelector<HTMLElement>("#listening")!;
+  const pause = document.querySelector<HTMLButtonElement>("#pause")!;
+  pause.onclick = () => {
+    const p = hands.held()?.photo;
+    if (!p) return;
+    if (!audio.paused) audio.pause();
+    else play(p);
+    wake();
+  };
+  for (const e of ["playing", "pause", "error", "ended"])
+    audio.addEventListener(e, () => {
+      find("playback").hidden = audio.paused || reading();
+      pause.textContent = audio.paused ? "Play" : "Pause";
+      listen.querySelector("span")!.textContent = audio.error
+        ? "This browser can’t play this tape."
+        : "";
+      wake();
+    });
+  async function open(player: boolean) {
+    if (hidden) return;
+    hands.putDown();
+    agents.open(false);
+    const { show } = await import("./tapes.ts");
+    show(player);
+  }
+  addEventListener("insert", (e) => {
+    if (hidden) return;
+    const p = (e as CustomEvent).detail;
+    audio.pause();
+    load(p, [p]);
+    void open(true);
+  });
   const actions: Record<string, () => void> = {
+    playback: toggle,
+    tapes: () => void open(false),
+    player: () => void open(true),
     agents() {
       agents.open(!agents.isOpen());
       draw();
@@ -93,11 +129,14 @@ export function makeBar(
     remove() {
       const photo = hands.held()?.photo;
       if (!photo?.at) return;
+      if (photo.tape) stop(photo.id);
       hands.putDown();
       ask(`/api/photos/${photo.id}`, "DELETE");
     },
   };
   const keys: Record<string, string> = {
+    c: "tapes",
+    p: "player",
     a: "agents",
     t: "tidy",
     b: "albums",
@@ -111,13 +150,17 @@ export function makeBar(
 
   function draw() {
     const held = hands.held();
+    listen.hidden = !held?.photo.tape;
+    find("save").textContent = held?.photo.tape ? "Save tape" : "Save picture";
     const books = reading();
+    find("playback").hidden = audio.paused || books;
     const album = shelf.now();
     bar.dataset["held"] = held || album?.reading() ? "yes" : "no";
     find("save").hidden = hidden || !(album?.photo() ?? held?.photo)?.file;
     // On the shelf there is nothing to tidy.
-    for (const name of ["agents", "tidy", "toss", "close"])
-      find(name).hidden = books;
+    for (const name of ["player", "tapes", "agents", "tidy", "toss", "close"])
+      find(name).hidden =
+        books || (["player", "tapes"].includes(name) && hidden);
     find("tidy").ariaPressed = String(fall.order() === "time");
     find("albums").ariaPressed = String(books);
     find("close").ariaPressed = String(close);

@@ -1,0 +1,250 @@
+{
+  "alu": {
+    "color": "#b4b4b2",
+    "metal": 1,
+    "rough": 0.33,
+    "stretch": 0.75,
+    "fine": "brushed",
+    "bump": 0.24,
+    "worn": 0.2,
+    "size": 1.6,
+    "edge": 0.5
+  },
+  "aluEdge": {
+    "color": "#d2d2d0",
+    "metal": 1,
+    "rough": 0.27,
+    "stretch": 0.6,
+    "fine": "brushed",
+    "bump": 0.22,
+    "worn": 0.6,
+    "size": 1.4
+  },
+  "key": {
+    "color": "#a9a9a7",
+    "metal": 1,
+    "rough": 0.38,
+    "fine": "blasted",
+    "bump": 0.07,
+    "worn": 0.35,
+    "size": 4.2,
+    "edge": 0.7
+  },
+  "ink": { "color": "#1d1e20", "metal": 0, "rough": 0.7 },
+  "accent": { "color": "#c8501f", "metal": 0, "rough": 0.6 },
+  "frame": {
+    "color": "#3d4247",
+    "metal": 0,
+    "rough": 0.44,
+    "fine": "grain",
+    "bump": 0.34,
+    "worn": 0.6,
+    "size": 3.0,
+    "edge": 0.12
+  },
+  "inside": {
+    "color": "#222427",
+    "metal": 0,
+    "rough": 0.6,
+    "fine": "grain",
+    "bump": 0.35,
+    "worn": 0.3,
+    "size": 2.6,
+    "dust": 0.8
+  },
+  "tray": {
+    "color": "#43474c",
+    "metal": 0,
+    "rough": 0.46,
+    "fine": "grain",
+    "bump": 0.3,
+    "worn": 0.6,
+    "size": 2.8,
+    "edge": 0.3,
+    "dust": 0.5
+  },
+  "deck": {
+    "color": "#d6d8d9",
+    "metal": 1,
+    "rough": 0.46,
+    "stretch": 0.4,
+    "fine": "brushed",
+    "bump": 0.2,
+    "worn": 0.6,
+    "size": 1.5,
+    "edge": 0.4,
+    "dust": 0.5
+  },
+  "steel": {
+    "color": "#b9babb",
+    "metal": 1,
+    "rough": 0.3,
+    "fine": "rolled",
+    "bump": 0.12,
+    "worn": 0.4,
+    "size": 1.3,
+    "stretch": 0.4,
+    "dust": 0.8
+  },
+  "zinc": {
+    "color": "#a19d87",
+    "metal": 1,
+    "rough": 0.34,
+    "stretch": 0.35,
+    "fine": "rolled",
+    "bump": 0.12,
+    "worn": 0.4,
+    "size": 1.3,
+    "dust": 0.8
+  },
+  "polished": { "color": "#d9dadb", "metal": 1, "rough": 0.09, "worn": 0.2 },
+  "screw": { "color": "#a8a7a2", "metal": 1, "rough": 0.27, "worn": 0.7 },
+  "brass": {
+    "color": "#c9a25c",
+    "metal": 1,
+    "rough": 0.27,
+    "fine": "brushed",
+    "bump": 0.16,
+    "worn": 0.3,
+    "size": 1.6,
+    "stretch": 0.8
+  },
+  "copper": { "color": "#c0693b", "metal": 1, "rough": 0.3 },
+  "nylon": {
+    "color": "#fbf0d2",
+    "metal": 0,
+    "rough": 0.36,
+    "soft": 0.2,
+    "through": "#ffeeb4",
+    "worn": 0.3,
+    "dust": 0.4
+  },
+  "acetal": { "color": "#202225", "metal": 0, "rough": 0.38, "worn": 0.3 },
+  "rubber": {
+    "color": "#232324",
+    "metal": 0,
+    "rough": 0.72,
+    "fine": "grain",
+    "bump": 0.2,
+    "worn": 0.4,
+    "size": 2.6
+  },
+  "belt": {
+    "color": "#1c1c1d",
+    "metal": 0,
+    "rough": 0.62,
+    "fine": "grain",
+    "bump": 0.12,
+    "size": 2.6
+  },
+  "felt": {
+    "color": "#5d4a3a",
+    "metal": 0,
+    "rough": 1,
+    "fine": "fibre",
+    "bump": 1,
+    "size": 1.5
+  },
+  "board": {
+    "color": "#a8642c",
+    "metal": 0,
+    "rough": 0.42,
+    "coat": 0.35,
+    "worn": 0.3,
+    "dust": 0.8
+  },
+  "chip": { "color": "#1a1b1c", "metal": 0, "rough": 0.55 },
+  "canBlue": { "color": "#24405f", "metal": 0, "rough": 0.35, "coat": 0.4 },
+  "ceramic": { "color": "#b98a52", "metal": 0, "rough": 0.5 },
+  "bandRed": { "color": "#a03324", "metal": 0, "rough": 0.5 },
+  "bandDark": { "color": "#2a2320", "metal": 0, "rough": 0.5 },
+  "tin": { "color": "#c9ccce", "metal": 1, "rough": 0.24 },
+  "wireRed": { "color": "#a5261d", "metal": 0, "rough": 0.45 },
+  "wireBlack": { "color": "#1b1b1c", "metal": 0, "rough": 0.45 },
+  "wireWhite": { "color": "#dad6c8", "metal": 0, "rough": 0.45 },
+  "wireBlue": { "color": "#2b4c7c", "metal": 0, "rough": 0.45 },
+  "cellWrap": { "color": "#2f4a45", "metal": 0, "rough": 0.3, "coat": 0.7 },
+  "clear": {
+    "color": "#f4f7f7",
+    "metal": 0,
+    "rough": 0.03,
+    "glass": 1,
+    "worn": 1
+  },
+  "lampOff": { "color": "#5c1812", "metal": 0, "rough": 0.15, "coat": 1 },
+  "white": { "color": "#e9e7e0", "metal": 0, "rough": 0.5 },
+  "drum": { "color": "#161718", "metal": 0, "rough": 0.45 },
+  "shell": {
+    "color": "#26282b",
+    "metal": 0,
+    "rough": 0.42,
+    "fine": "grain",
+    "bump": 0.3,
+    "worn": 0.5,
+    "size": 2.6,
+    "edge": 0.25
+  },
+  "foam": {
+    "color": "#4b4b4d",
+    "metal": 0,
+    "rough": 1,
+    "fine": "foam",
+    "bump": 1,
+    "soft": 0.5,
+    "size": 2.3,
+    "pores": 1
+  },
+  "cord": { "color": "#1d1e1f", "metal": 0, "rough": 0.5 },
+  "paper": {
+    "color": "#ffffff",
+    "metal": 0,
+    "rough": 0.72,
+    "fine": "fibre",
+    "bump": 0.25,
+    "size": 1.5
+  },
+  "shell": {
+    "color": "#1d1e21",
+    "metal": 0,
+    "rough": 0.42,
+    "fine": "grain",
+    "bump": 0.3,
+    "worn": 0.4,
+    "size": 2.6
+  },
+  "hub": {
+    "color": "#e9e4d4",
+    "metal": 0,
+    "rough": 0.45,
+    "soft": 0.3,
+    "through": "#f6eed8"
+  },
+  "tape": { "color": "#3a261b", "metal": 0, "rough": 0.3, "coat": 0.25 },
+  "liner": { "color": "#8b8f93", "metal": 0, "rough": 0.5 },
+  "smoke": { "color": "#9ba3a8", "metal": 0, "rough": 0.06, "glass": 0.75 },
+  "grease": {
+    "color": "#a88a4a",
+    "metal": 0,
+    "rough": 0.16,
+    "soft": 0.6,
+    "coat": 0.6
+  },
+  "label": {
+    "color": "#ffffff",
+    "metal": 0,
+    "rough": 0.72,
+    "fine": "fibre",
+    "bump": 0.25,
+    "size": 1.5
+  },
+  "cloth": {
+    "color": "#26272a",
+    "metal": 0,
+    "rough": 0.95,
+    "fine": "fibre",
+    "bump": 0.9,
+    "size": 2.4,
+    "worn": 0.4
+  },
+  "discGreen": { "color": "#5c7f52", "metal": 0, "rough": 0.38, "coat": 0.4 }
+}

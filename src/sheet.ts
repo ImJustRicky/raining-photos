@@ -7,6 +7,9 @@ export const THICK = 0.012;
 
 /** Fine fibres, so that card looks like card when the light grazes it. */
 const grain = (() => {
+  let seed = 4511;
+  const random = () =>
+    (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
   const size = 256;
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = size;
@@ -14,11 +17,11 @@ const grain = (() => {
   pen.fillStyle = "#808080";
   pen.fillRect(0, 0, size, size);
   for (let turn = 0; turn < 9000; turn++) {
-    const angle = Math.random() * Math.PI;
-    const long = 1 + Math.random() * 4;
-    const x = Math.random() * size;
-    const y = Math.random() * size;
-    pen.strokeStyle = `rgba(${Math.random() < 0.5 ? "0,0,0" : "255,255,255"},.09)`;
+    const angle = random() * Math.PI;
+    const long = 1 + random() * 4;
+    const x = random() * size;
+    const y = random() * size;
+    pen.strokeStyle = `rgba(${random() < 0.5 ? "0,0,0" : "255,255,255"},.09)`;
     pen.beginPath();
     pen.moveTo(x, y);
     pen.lineTo(x + Math.cos(angle) * long, y + Math.sin(angle) * long);
@@ -148,6 +151,7 @@ export function makeSheet(
 
   return {
     mesh,
+    spin() {},
     bend: shared.bend.value,
     set clear(value: number) {
       shared.clear.value = value;

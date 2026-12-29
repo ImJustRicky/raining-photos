@@ -1,13 +1,21 @@
+import { quality } from "./quality.ts";
+import { lightTapes } from "./tape.ts";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
-const LAMPS = 8;
 const HIGH = 9.4;
 const NEAR = 5.6;
 
 /** An endless white floor under one large soft lamp. */
 export function makeRoom(canvas: HTMLCanvasElement) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  // Software WebGL can spend a whole second drawing eight shadow maps.
+  const gl = renderer.getContext();
+  const info = gl.getExtension("WEBGL_debug_renderer_info");
+  const software =
+    info &&
+    /SwiftShader|llvmpipe/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
+  const LAMPS = software ? 1 : 6;
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -18,6 +26,7 @@ export function makeRoom(canvas: HTMLCanvasElement) {
   scene.environment = studio.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environmentIntensity = 0.05;
   studio.dispose();
+  lightTapes(scene.environment);
 
   const camera = new THREE.PerspectiveCamera(33, 1, 0.1, 60);
   camera.position.set(0, HIGH, NEAR);
@@ -46,11 +55,11 @@ export function makeRoom(canvas: HTMLCanvasElement) {
       -3.2 + Math.sin(turn) * out,
     );
     lamp.castShadow = true;
-    lamp.shadow.mapSize.setScalar(2048);
-    lamp.shadow.radius = 11;
+    lamp.shadow.mapSize.setScalar(software ? 768 : 2048);
+    lamp.shadow.radius = 6;
     lamp.shadow.intensity = 0.72;
     lamp.shadow.bias = -0.0004;
-    lamp.shadow.normalBias = 0.006;
+    lamp.shadow.normalBias = 0.003;
     lamp.shadow.camera.far = 60;
     scene.add(lamp);
     return lamp;
@@ -113,6 +122,23 @@ export function makeRoom(canvas: HTMLCanvasElement) {
   camera.position.copy(aim.position);
   camera.updateMatrixWorld();
 
+  let active = 0;
+  function draw(count = 0) {
+    // Keep two soft shadows when a large pile needs hundreds of draws per light.
+    const level = quality();
+    const n = Math.min(
+      LAMPS,
+      level === "light" ? 1 : count > 34 ? 2 : level === "medium" ? 3 : 6,
+    );
+    if (n !== active) {
+      active = n;
+      lamps.forEach((lamp, i) => {
+        lamp.visible = i < n;
+        lamp.intensity = (Math.PI * 0.74) / n;
+      });
+    }
+    renderer.render(scene, camera);
+  }
   return {
     renderer,
     scene,
@@ -122,7 +148,7 @@ export function makeRoom(canvas: HTMLCanvasElement) {
     resize,
     stepBack,
     run,
-    draw: () => renderer.render(scene, camera),
+    draw,
   };
 }
 

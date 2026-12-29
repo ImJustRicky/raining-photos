@@ -1,12 +1,14 @@
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { createReadStream, existsSync } from "node:fs";
-import { stat } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import {
   createServer,
   type IncomingMessage,
   type ServerResponse,
 } from "node:http";
-import { extname, join, normalize, sep } from "node:path";
+import { basename, extname, join, normalize, sep } from "node:path";
+import { promisify } from "node:util";
+import { gzip } from "node:zlib";
 import { TYPES, type Kind } from "./kind.ts";
 import { writeJson, type Status, type Store } from "./store.ts";
 import { configFile, folderFor, readConfig, watchFolder } from "./watch.ts";
@@ -24,7 +26,13 @@ const PAGE: Record<string, string> = {
   ".svg": "image/svg+xml",
   ".jpg": "image/jpeg",
   ".woff2": "font/woff2",
+  ".webp": "image/webp",
+  ".glb": "model/gltf-binary",
 };
+/** Sent packed, and packed only once. */
+const PACKED = [".html", ".js", ".css", ".svg", ".glb"];
+const packed = new Map<string, Buffer>();
+const pack = promisify(gzip);
 const LONGEST_BODY = 36 * 1024 * 1024;
 
 const isHere = (host: string | undefined) =>
@@ -60,24 +68,89 @@ async function sendFile(
   path: string,
   type: string,
   keep: boolean,
+  request?: IncomingMessage,
 ) {
   const { size } = await stat(path);
-  response.writeHead(200, {
+  let start = 0,
+    end = size - 1;
+  const range = request?.headers.range;
+  response.setHeader("Accept-Ranges", "bytes");
+  if (range) {
+    const parts = /^bytes=(\d*)-(\d*)$/.exec(range);
+    start = parts?.[1]
+      ? Number(parts[1])
+      : Math.max(0, size - Number(parts?.[2]));
+    if (parts?.[1] && parts[2]) end = Math.min(end, Number(parts[2]));
+    if (
+      !parts ||
+      start > end ||
+      !Number.isSafeInteger(start) ||
+      !Number.isSafeInteger(end)
+    ) {
+      response.writeHead(416, { "Content-Range": "bytes */" + size });
+      response.end();
+      return;
+    }
+    response.setHeader("Content-Range", `bytes ${start}-${end}/${size}`);
+  }
+  response.writeHead(range ? 206 : 200, {
     "content-type": type,
-    "content-length": size,
+    "content-length": end - start + 1,
     "x-content-type-options": "nosniff",
     "cache-control": keep ? "max-age=31536000, immutable" : "no-cache",
   });
-  createReadStream(path)
-    .on("error", () => response.destroy())
-    .pipe(response);
+  if (request?.method === "HEAD") return response.end();
+  const stream = createReadStream(path, { start, end });
+  response.once("close", () => stream.destroy());
+  stream.on("error", () => response.destroy()).pipe(response);
+}
+
+/** A file of the page itself. The models are a third smaller this way. */
+async function sendPage(
+  response: ServerResponse,
+  path: string,
+  type: string,
+  keep: boolean,
+  request: IncomingMessage,
+) {
+  const packs =
+    PACKED.includes(extname(path)) &&
+    /\bgzip\b/.test(String(request.headers["accept-encoding"] ?? ""));
+  const { size, mtimeMs } = await stat(path);
+  const tag = `"${size.toString(36)}-${Math.round(mtimeMs).toString(36)}"`;
+  response.setHeader("etag", tag);
+  response.setHeader("vary", "accept-encoding");
+  if (request.headers["if-none-match"] === tag) {
+    response.writeHead(304);
+    return response.end();
+  }
+  if (!packs || request.headers.range)
+    return sendFile(response, path, type, keep, request);
+  let body = packed.get(tag + path);
+  if (!body) {
+    body = await pack(await readFile(path));
+    packed.set(tag + path, body);
+  }
+  response.writeHead(200, {
+    "content-type": type,
+    "content-encoding": "gzip",
+    "content-length": body.length,
+    "x-content-type-options": "nosniff",
+    "cache-control": keep ? "max-age=31536000, immutable" : "no-cache",
+  });
+  response.end(request.method === "HEAD" ? undefined : body);
 }
 
 export function makeApp(store: Store) {
   let address = "";
 
   const share = async (share: Share) =>
-    store.add({ ...share, at: undefined, image: await imageOf(share) });
+    store.receive({
+      ...share,
+      at: undefined,
+      fileName: basename(share.audio_path || share.image_path || ""),
+      image: await imageOf(share),
+    });
 
   function events(request: IncomingMessage, response: ServerResponse) {
     response.writeHead(200, {
@@ -178,11 +251,12 @@ export function makeApp(store: Store) {
       store.bringBack();
       return send(response, 200, {});
     }
-    if (pathname.startsWith("/api/pictures/")) {
-      const path = store.picture(pathname.slice("/api/pictures/".length));
+    const media = /^\/api\/(pictures|covers)\/([^/]+)$/.exec(pathname);
+    if (media) {
+      const path = store.picture(media[2]!, media[1] === "covers");
       if (!path) return send(response, 404, { error: "That photo is gone." });
       const type = TYPES[extname(path).slice(1) as Kind];
-      return sendFile(response, path, type, true);
+      return sendFile(response, path, type, true, request);
     }
     const path = normalize(
       join(
@@ -193,7 +267,8 @@ export function makeApp(store: Store) {
     const type = PAGE[extname(path)];
     if (!path.startsWith(DIST + sep) || !type)
       return send(response, 404, { error: "Nothing here." });
-    return sendFile(response, path, type, pathname.startsWith("/assets/"));
+    const keep = pathname.startsWith("/assets/");
+    return sendPage(response, path, type, keep, request);
   }
 
   const server = createServer((request, response) => {

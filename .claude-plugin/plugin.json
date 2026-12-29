@@ -1,7 +1,7 @@
 {
   "name": "raining-photos",
   "description": "Photos of your agents' work rain onto a white 3D floor while you watch.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": { "name": "ImJustRicky" },
   "homepage": "https://github.com/ImJustRicky/raining-photos",
   "license": "MIT",

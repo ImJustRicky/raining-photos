@@ -6,18 +6,27 @@ import { STATES, type Agent, type Photo, type Status } from "./store.ts";
 
 export type Share = Status & {
   project?: string | undefined;
+  audio_path?: string | undefined;
+  audio_base64?: string | undefined;
   image_path?: string | undefined;
   image_base64?: string | undefined;
 };
 
 /** Reads the picture on this side, so both ways in behave the same. */
 export async function imageOf(share: Share) {
+  share = {
+    ...share,
+    image_path: share.audio_path ?? share.image_path,
+    image_base64: share.audio_base64 ?? share.image_base64,
+  };
   if (share.image_path) {
     if (!isAbsolute(share.image_path))
       throw new Error("image_path has to be an absolute path.");
-    const { size } = await stat(share.image_path);
+    const info = await stat(share.image_path);
+    if (!info.isFile()) throw new Error("Choose a regular file.");
+    const size = info.size;
     if (size > 25 * 1024 * 1024)
-      throw new Error("The picture is larger than 25 MB.");
+      throw new Error("The file is larger than 25 MB.");
     return readFile(share.image_path);
   }
   if (share.image_base64)
@@ -62,11 +71,11 @@ export function makeMcp(rain: {
   address: () => string;
 }) {
   const mcp = new McpServer(
-    { name: "raining-photos", version: "0.1.0" },
+    { name: "raining-photos", version: "0.2.0" },
     {
       instructions:
         "Raining Photos is a page on this computer where the person watches their agents work. " +
-        "Every photo you share falls onto a white floor, on paper in your own colour. " +
+        "Share your own audio with audio_path. Never share private recordings. Every photo you share falls onto a white floor, on paper in your own colour. " +
         "When you have made something that can be looked at (a screen, a render, a chart, a before and after), " +
         "call share_progress with it: one good picture per meaningful step, unfinished work included, never a series of frames. " +
         "Between photos, call report_status when you start, when you move on to something else, and when you are done; " +
@@ -81,7 +90,7 @@ export function makeMcp(rain: {
     {
       title: "Share progress",
       description:
-        "Drop a photo of your work, or a short written note, onto the person's Raining Photos page.",
+        "Drop audio as a tape, a photo of your work, or a short written note, onto the person's Raining Photos page.",
       inputSchema: {
         ...who,
         message: z
@@ -89,6 +98,13 @@ export function makeMcp(rain: {
           .max(220)
           .optional()
           .describe("One plain line on what the picture shows."),
+        audio_path: z
+          .string()
+          .optional()
+          .describe(
+            "Absolute path to MP3, M4A, AAC, WAV, Ogg, Opus, FLAC or WebM audio, up to 25 MB.",
+          ),
+        audio_base64: z.string().optional(),
         image_path: z
           .string()
           .optional()
@@ -143,7 +159,7 @@ export function makeMcp(rain: {
     "list_photos",
     {
       title: "List photos",
-      description: "The latest photos on the page, newest first.",
+      description: "The latest photos and tapes on the page, newest first.",
       inputSchema: { limit: z.number().int().min(1).max(50).default(10) },
       annotations: { readOnlyHint: true },
     },
@@ -152,8 +168,8 @@ export function makeMcp(rain: {
       return say(
         photos
           .map(
-            ({ agent, job, message, at }) =>
-              `${new Date(at).toLocaleTimeString()} ${agent}${job ? ` (${job})` : ""}: ${message || "picture"}`,
+            ({ agent, job, message, at, tape }) =>
+              `${new Date(at).toLocaleTimeString()} ${agent}${job ? ` (${job})` : ""}: ${tape?.title || message || "picture"}`,
           )
           .join("\n") || "Nothing has fallen yet.",
       );

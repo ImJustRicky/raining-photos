@@ -4,6 +4,7 @@ import type { Photo } from "../server/store.ts";
 import { layoutOf, print, type Layout } from "./print.ts";
 import type { Room } from "./room.ts";
 import { makeSheet, THICK, type Look } from "./sheet.ts";
+import { makeTapeSheet } from "./tape.ts";
 
 const STEP = 1 / 120;
 const PULL = 9.8;
@@ -143,7 +144,9 @@ export async function makeFall(room: Room, calm: boolean) {
   const most = () => {
     const wide = room.at(0, 0, 0, room.aim)!;
     const side = room.at(1, 0, 0, room.aim)!.x - wide.x;
-    return Math.round(Math.min(70, Math.max(14, side * 6)));
+    return innerWidth >= 768
+      ? 100
+      : Math.round(Math.min(70, Math.max(14, side * 6)));
   };
 
   /** The emptiest place that can be seen, not too close to an edge. */
@@ -209,7 +212,7 @@ export async function makeFall(room: Room, calm: boolean) {
         sheet.goal = {
           at: new THREE.Vector3(
             x + sheet.layout.width / 2,
-            THICK / 2 + 0.004,
+            (sheet.photo.tape ? 0.12 : THICK) / 2 + 0.004,
             z + tall(row) - sheet.layout.height / 2,
           ),
           facing: new THREE.Quaternion(),
@@ -294,7 +297,13 @@ export async function makeFall(room: Room, calm: boolean) {
 
   function drop(photo: Photo, picture: ImageBitmap | null) {
     const layout = layoutOf(photo, picture);
-    const look = makeSheet(photo, layout, print(photo, picture, layout, 900));
+    const look = photo.tape
+      ? makeTapeSheet(photo, sheets.length > 30 ? 512 : 800)
+      : makeSheet(
+          photo,
+          layout,
+          print(photo, picture, layout, sheets.length > 30 ? 512 : 900),
+        );
     const spot = freeSpot();
     const turn = (Math.random() - 0.5) * 0.7;
     const lean = calm ? 0 : 0.9;
@@ -324,7 +333,7 @@ export async function makeFall(room: Room, calm: boolean) {
     world.createCollider(
       RAPIER.ColliderDesc.cuboid(
         layout.width / 2,
-        THICK / 2 + 0.004,
+        (photo.tape ? 0.12 : THICK) / 2 + 0.004,
         layout.height / 2,
       )
         .setMass(1)
@@ -416,7 +425,12 @@ export async function makeFall(room: Room, calm: boolean) {
     // pressed into one layer, with everybody cutting through everybody.
     const thick = speed.y > 0.5 && !sheet.landed ? 0.15 : 1;
     const push = Math.min(
-      thick * (PULL / FLOAT ** 2) * through * through * STEP,
+      (sheet.photo.tape ? 0.11 : 1) *
+        thick *
+        (PULL / FLOAT ** 2) *
+        through *
+        through *
+        STEP,
       Math.abs(through) * 0.7,
     );
     slide.copy(speed).addScaledVector(normal, -through);
@@ -538,6 +552,7 @@ export async function makeFall(room: Room, calm: boolean) {
 
   function bendTo(sheet: Sheet, air: number, seconds: number) {
     // Curled up, the ones in a crowd would reach into each other.
+    if (sheet.photo.tape) return;
     const load = sheet.crowd ? air * 0.25 : air;
     const { bend } = sheet.look;
     // Lying down it is as flat as the body the physics knows, or it would be

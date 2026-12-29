@@ -7362,6 +7362,47 @@ var require_content_type = __commonJS({
   }
 });
 
+// server/sounds.ts
+function glass(note) {
+  const rate = 22050, samples = rate * 16;
+  const wav = Buffer.alloc(44 + samples * 2);
+  wav.write("RIFF");
+  wav.writeUInt32LE(wav.length - 8, 4);
+  wav.write("WAVEfmt ", 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(rate, 24);
+  wav.writeUInt32LE(rate * 2, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write("data", 36);
+  wav.writeUInt32LE(samples * 2, 40);
+  for (let i = 0; i < samples; i++) {
+    const t = i / rate % 2, phase = 2 * Math.PI * t * note * (1 + Math.floor(i / rate / 2) * 0.013);
+    wav.writeInt16LE(
+      Math.round(
+        9e3 * Math.min(1, t * 200) * Math.exp(-3 * t) * (Math.sin(phase) + 0.3 * Math.sin(phase * 2.74))
+      ),
+      44 + i * 2
+    );
+  }
+  return wav;
+}
+var sounds = [
+  "Sea glass",
+  "Amber",
+  "Frost",
+  "Cobalt",
+  "Olive",
+  "Quartz"
+].map((message, i) => ({
+  message,
+  agent: i < 3 ? "Juniper" : "Otis",
+  job: "Glass studies",
+  note: 280 + i * 62
+}));
+
 // server/rain.ts
 import { readFileSync as readFileSync4 } from "node:fs";
 import { dirname as dirname3, join as join9, resolve as resolve2 } from "node:path";
@@ -7372,6 +7413,46 @@ import { parseArgs } from "node:util";
 import { mkdirSync as mkdirSync2, readdirSync, rmSync as rmSync2 } from "node:fs";
 import { homedir as homedir3 } from "node:os";
 import { join as join3 } from "node:path";
+
+// server/audio.ts
+import { execFile } from "node:child_process";
+import { fileURLToPath } from "node:url";
+var busy = 0;
+async function readTape(bytes) {
+  if (busy >= 3)
+    throw new Error("Too many tapes at once. Try again in a moment.");
+  busy++;
+  try {
+    const script = fileURLToPath(
+      new URL(
+        import.meta.url.endsWith(".ts") ? "tags.ts" : "tags.js",
+        import.meta.url
+      )
+    );
+    return await new Promise((resolve3, reject) => {
+      const child = execFile(
+        process.execPath,
+        ["--max-old-space-size=96", script],
+        { timeout: 5e3, killSignal: "SIGKILL", maxBuffer: 2 * 1024 * 1024 },
+        (error62, result) => {
+          try {
+            if (!error62) return resolve3(JSON.parse(result));
+          } catch {
+          }
+          reject(
+            new Error(
+              "Choose a picture or playable MP3, M4A, AAC, WAV, Ogg, Opus, FLAC or WebM audio."
+            )
+          );
+        }
+      );
+      child.stdin.on("error", () => {
+      }).end(bytes);
+    });
+  } finally {
+    busy--;
+  }
+}
 
 // server/store.ts
 import { randomUUID } from "node:crypto";
@@ -7387,7 +7468,17 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 // server/kind.ts
+var AUDIO = {
+  mp3: "audio/mpeg",
+  m4a: "audio/mp4",
+  aac: "audio/aac",
+  wav: "audio/wav",
+  ogg: "audio/ogg",
+  flac: "audio/flac",
+  webm: "audio/webm"
+};
 var TYPES = {
+  ...AUDIO,
   png: "image/png",
   jpg: "image/jpeg",
   gif: "image/gif",
@@ -7483,7 +7574,14 @@ function openStore(home3 = HOME, keep = KEEP) {
     save();
     say2({ kind: "left", name: agent.name });
   }
-  function add(arrival) {
+  async function receive(arrival) {
+    const bytes = arrival.image;
+    if (!bytes || kindOf(bytes)) return add(arrival);
+    if (bytes.length > LARGEST)
+      throw new Error("The file is larger than 25 MB.");
+    return add(arrival, await readTape(bytes));
+  }
+  function add(arrival, tape) {
     const agent = tidy(arrival.agent, LONGEST_NAME);
     if (!agent) throw new Error("Give the name of the agent.");
     const message = tidy(arrival.message, 220);
@@ -7494,7 +7592,17 @@ function openStore(home3 = HOME, keep = KEEP) {
     if (arrival.image) {
       if (arrival.image.length > LARGEST)
         throw new Error("The picture is larger than 25 MB.");
-      const kind = kindOf(arrival.image);
+      const kind = tape?.kind ?? kindOf(arrival.image);
+      if (tape) {
+        tape.title ||= message || tidy(arrival.fileName, 160).replace(/\.\w+$/, "") || "Untitled";
+        tape.artist ||= agent;
+        tape.album ||= tidy(arrival.job, 60) || "Recordings";
+        if (tape.cover) {
+          const cover = Buffer.from(tape.cover, "base64");
+          tape.cover = id + ".cover." + kindOf(cover);
+          writeFileSync(join(pictures, tape.cover), cover, { mode: 384 });
+        }
+      }
       if (!kind)
         throw new Error("Only PNG, JPEG, WebP, GIF and AVIF pictures work.");
       file3 = `${id}.${kind}`;
@@ -7511,12 +7619,16 @@ function openStore(home3 = HOME, keep = KEEP) {
       message,
       paper,
       file: file3,
+      ...tape ? { tape } : {},
       at
     };
     photos.push(photo);
     const old = photos.slice(0, -keep);
     photos = photos.slice(-keep);
     writeJson(photosFile, photos);
+    for (const item of old)
+      if (item.tape?.cover)
+        rmSync(join(pictures, item.tape.cover), { force: true });
     for (const { file: file4 } of old)
       if (file4) rmSync(join(pictures, file4), { force: true });
     say2({ kind: "new", photo });
@@ -7527,8 +7639,11 @@ function openStore(home3 = HOME, keep = KEEP) {
   };
   const shown = () => photos.filter(({ away }) => !away);
   function putAway(id) {
-    const going = shown().filter((photo) => !id || photo.id === id);
-    const now = Date.now();
+    const going = id ? photos.filter(
+      (photo) => photo.id === id && (!photo.away || photo.tape && !photo.thrown)
+    ) : shown();
+    const last = Math.max(0, ...photos.map(({ away }) => away ?? 0));
+    const now = Math.max(Date.now(), last + 1);
     for (const photo of going) {
       photo.away = now;
       if (id) photo.thrown = true;
@@ -7548,6 +7663,7 @@ function openStore(home3 = HOME, keep = KEEP) {
   }
   return {
     add,
+    receive,
     report,
     forget,
     save: write,
@@ -7567,8 +7683,11 @@ function openStore(home3 = HOME, keep = KEEP) {
     },
     putAway,
     bringBack,
-    picture(id) {
-      const file3 = photos.find((photo) => photo.id === id)?.file;
+    picture(id, cover = false) {
+      const item = photos.find((photo) => photo.id === id);
+      const file3 = cover ? item?.tape?.cover : item?.file;
+      if (!file3 || !/^[-a-f0-9]+(?:\.cover)?\.[a-z0-9]+$/.test(file3))
+        return null;
       return file3 ? join(pictures, file3) : null;
     },
     listen(tell) {
@@ -37277,12 +37396,19 @@ var EMPTY_COMPLETION_RESULT = {
 import { readFile, stat } from "node:fs/promises";
 import { isAbsolute } from "node:path";
 async function imageOf(share) {
+  share = {
+    ...share,
+    image_path: share.audio_path ?? share.image_path,
+    image_base64: share.audio_base64 ?? share.image_base64
+  };
   if (share.image_path) {
     if (!isAbsolute(share.image_path))
       throw new Error("image_path has to be an absolute path.");
-    const { size } = await stat(share.image_path);
+    const info = await stat(share.image_path);
+    if (!info.isFile()) throw new Error("Choose a regular file.");
+    const size = info.size;
     if (size > 25 * 1024 * 1024)
-      throw new Error("The picture is larger than 25 MB.");
+      throw new Error("The file is larger than 25 MB.");
     return readFile(share.image_path);
   }
   if (share.image_base64)
@@ -37303,19 +37429,23 @@ var how = {
 var say = (text2) => ({ content: [{ type: "text", text: text2 }] });
 function makeMcp(rain) {
   const mcp = new McpServer(
-    { name: "raining-photos", version: "0.1.0" },
+    { name: "raining-photos", version: "0.2.0" },
     {
-      instructions: "Raining Photos is a page on this computer where the person watches their agents work. Every photo you share falls onto a white floor, on paper in your own colour. When you have made something that can be looked at (a screen, a render, a chart, a before and after), call share_progress with it: one good picture per meaningful step, unfinished work included, never a series of frames. Between photos, call report_status when you start, when you move on to something else, and when you are done; the person sees all agents and how far they are in one live list. Always use the same agent name, so your paper keeps its colour. Leave out pictures with passwords, keys or private messages in them."
+      instructions: "Raining Photos is a page on this computer where the person watches their agents work. Share your own audio with audio_path. Never share private recordings. Every photo you share falls onto a white floor, on paper in your own colour. When you have made something that can be looked at (a screen, a render, a chart, a before and after), call share_progress with it: one good picture per meaningful step, unfinished work included, never a series of frames. Between photos, call report_status when you start, when you move on to something else, and when you are done; the person sees all agents and how far they are in one live list. Always use the same agent name, so your paper keeps its colour. Leave out pictures with passwords, keys or private messages in them."
     }
   );
   mcp.registerTool(
     "share_progress",
     {
       title: "Share progress",
-      description: "Drop a photo of your work, or a short written note, onto the person's Raining Photos page.",
+      description: "Drop audio as a tape, a photo of your work, or a short written note, onto the person's Raining Photos page.",
       inputSchema: {
         ...who,
         message: external_exports.string().max(220).optional().describe("One plain line on what the picture shows."),
+        audio_path: external_exports.string().optional().describe(
+          "Absolute path to MP3, M4A, AAC, WAV, Ogg, Opus, FLAC or WebM audio, up to 25 MB."
+        ),
+        audio_base64: external_exports.string().optional(),
         image_path: external_exports.string().optional().describe("Absolute path of a PNG, JPEG, WebP, GIF or AVIF picture."),
         image_base64: external_exports.string().optional().describe("The picture itself, only when there is no file."),
         project: external_exports.string().max(60).optional(),
@@ -37357,7 +37487,7 @@ function makeMcp(rain) {
     "list_photos",
     {
       title: "List photos",
-      description: "The latest photos on the page, newest first.",
+      description: "The latest photos and tapes on the page, newest first.",
       inputSchema: { limit: external_exports.number().int().min(1).max(50).default(10) },
       annotations: { readOnlyHint: true }
     },
@@ -37365,7 +37495,7 @@ function makeMcp(rain) {
       const photos = (await rain.list()).slice(-limit).reverse();
       return say(
         photos.map(
-          ({ agent, job, message, at }) => `${new Date(at).toLocaleTimeString()} ${agent}${job ? ` (${job})` : ""}: ${message || "picture"}`
+          ({ agent, job, message, at, tape }) => `${new Date(at).toLocaleTimeString()} ${agent}${job ? ` (${job})` : ""}: ${tape?.title || message || "picture"}`
         ).join("\n") || "Nothing has fallen yet."
       );
     }
@@ -39624,11 +39754,13 @@ var StreamableHTTPServerTransport = class {
 
 // server/app.ts
 import { createReadStream, existsSync as existsSync3 } from "node:fs";
-import { stat as stat3 } from "node:fs/promises";
+import { readFile as readFile3, stat as stat3 } from "node:fs/promises";
 import {
   createServer as createServer2
 } from "node:http";
-import { extname, join as join6, normalize, sep } from "node:path";
+import { basename as basename2, extname, join as join6, normalize, sep } from "node:path";
+import { promisify } from "node:util";
+import { gzip } from "node:zlib";
 
 // server/watch.ts
 import { existsSync as existsSync2 } from "node:fs";
@@ -39637,7 +39769,7 @@ import { homedir as homedir4 } from "node:os";
 import { basename, isAbsolute as isAbsolute2, join as join5, resolve } from "node:path";
 var configFile = join5(HOME, "config.json");
 var seenFile = join5(HOME, "seen.json");
-var PICTURE = /\.(png|jpe?g|webp|gif|avif)$/i;
+var PICTURE = /\.(png|jpe?g|webp|gif|avif|mp3|m4a|aac|wav|ogg|opus|flac|webm)$/i;
 var readConfig = () => ({
   folders: [],
   ...readJson(configFile, {})
@@ -39711,19 +39843,20 @@ function watchFolders(store, whoMade) {
     writeJson(seenFile, seen);
   }
   async function drop({ path, folder: folder2, time: time3 }, loose) {
+    if ((await stat2(path)).size > 25 * 1024 * 1024) return;
     const image = await readFile2(path);
     if (store.has(image)) return;
     const message = await readFile2(path.replace(PICTURE, ".txt"), "utf8").catch(
       () => ""
     );
-    const photo = { message, image, at: time3 };
+    const photo = { message, image, fileName: basename(path), at: time3 };
     const maker = loose ? await whoMade(path, time3) : null;
-    if (maker) return store.add({ ...photo, ...maker });
+    if (maker) return store.receive({ ...photo, ...maker });
     const who2 = readJson(
       join5(folder2, "agent.json"),
       {}
     );
-    return store.add({
+    return store.receive({
       ...photo,
       agent: who2.name ?? named(basename(folder2)),
       job: who2.job,
@@ -39785,8 +39918,13 @@ var PAGE = {
   ".css": "text/css",
   ".svg": "image/svg+xml",
   ".jpg": "image/jpeg",
-  ".woff2": "font/woff2"
+  ".woff2": "font/woff2",
+  ".webp": "image/webp",
+  ".glb": "model/gltf-binary"
 };
+var PACKED = [".html", ".js", ".css", ".svg", ".glb"];
+var packed = /* @__PURE__ */ new Map();
+var pack = promisify(gzip);
 var LONGEST_BODY = 36 * 1024 * 1024;
 var isHere = (host) => /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(host ?? "");
 function mayEnter({ headers }) {
@@ -39810,19 +39948,67 @@ async function bodyOf(request) {
   }
   return JSON.parse(Buffer.concat(parts).toString("utf8"));
 }
-async function sendFile(response, path, type, keep) {
+async function sendFile(response, path, type, keep, request) {
   const { size } = await stat3(path);
-  response.writeHead(200, {
+  let start = 0, end = size - 1;
+  const range = request?.headers.range;
+  response.setHeader("Accept-Ranges", "bytes");
+  if (range) {
+    const parts = /^bytes=(\d*)-(\d*)$/.exec(range);
+    start = parts?.[1] ? Number(parts[1]) : Math.max(0, size - Number(parts?.[2]));
+    if (parts?.[1] && parts[2]) end = Math.min(end, Number(parts[2]));
+    if (!parts || start > end || !Number.isSafeInteger(start) || !Number.isSafeInteger(end)) {
+      response.writeHead(416, { "Content-Range": "bytes */" + size });
+      response.end();
+      return;
+    }
+    response.setHeader("Content-Range", `bytes ${start}-${end}/${size}`);
+  }
+  response.writeHead(range ? 206 : 200, {
     "content-type": type,
-    "content-length": size,
+    "content-length": end - start + 1,
     "x-content-type-options": "nosniff",
     "cache-control": keep ? "max-age=31536000, immutable" : "no-cache"
   });
-  createReadStream(path).on("error", () => response.destroy()).pipe(response);
+  if (request?.method === "HEAD") return response.end();
+  const stream = createReadStream(path, { start, end });
+  response.once("close", () => stream.destroy());
+  stream.on("error", () => response.destroy()).pipe(response);
+}
+async function sendPage(response, path, type, keep, request) {
+  const packs = PACKED.includes(extname(path)) && /\bgzip\b/.test(String(request.headers["accept-encoding"] ?? ""));
+  const { size, mtimeMs } = await stat3(path);
+  const tag = `"${size.toString(36)}-${Math.round(mtimeMs).toString(36)}"`;
+  response.setHeader("etag", tag);
+  response.setHeader("vary", "accept-encoding");
+  if (request.headers["if-none-match"] === tag) {
+    response.writeHead(304);
+    return response.end();
+  }
+  if (!packs || request.headers.range)
+    return sendFile(response, path, type, keep, request);
+  let body = packed.get(tag + path);
+  if (!body) {
+    body = await pack(await readFile3(path));
+    packed.set(tag + path, body);
+  }
+  response.writeHead(200, {
+    "content-type": type,
+    "content-encoding": "gzip",
+    "content-length": body.length,
+    "x-content-type-options": "nosniff",
+    "cache-control": keep ? "max-age=31536000, immutable" : "no-cache"
+  });
+  response.end(request.method === "HEAD" ? void 0 : body);
 }
 function makeApp(store) {
   let address = "";
-  const share = async (share2) => store.add({ ...share2, at: void 0, image: await imageOf(share2) });
+  const share = async (share2) => store.receive({
+    ...share2,
+    at: void 0,
+    fileName: basename2(share2.audio_path || share2.image_path || ""),
+    image: await imageOf(share2)
+  });
   function events(request, response) {
     response.writeHead(200, {
       "content-type": "text/event-stream",
@@ -39919,11 +40105,12 @@ function makeApp(store) {
       store.bringBack();
       return send(response, 200, {});
     }
-    if (pathname.startsWith("/api/pictures/")) {
-      const path2 = store.picture(pathname.slice("/api/pictures/".length));
+    const media = /^\/api\/(pictures|covers)\/([^/]+)$/.exec(pathname);
+    if (media) {
+      const path2 = store.picture(media[2], media[1] === "covers");
       if (!path2) return send(response, 404, { error: "That photo is gone." });
       const type2 = TYPES[extname(path2).slice(1)];
-      return sendFile(response, path2, type2, true);
+      return sendFile(response, path2, type2, true, request);
     }
     const path = normalize(
       join6(
@@ -39934,7 +40121,8 @@ function makeApp(store) {
     const type = PAGE[extname(path)];
     if (!path.startsWith(DIST + sep) || !type)
       return send(response, 404, { error: "Nothing here." });
-    return sendFile(response, path, type, pathname.startsWith("/assets/"));
+    const keep = pathname.startsWith("/assets/");
+    return sendPage(response, path, type, keep, request);
   }
   const server = createServer2((request, response) => {
     answer(request, response).catch((error62) => {
@@ -39963,12 +40151,12 @@ function makeApp(store) {
 
 // server/found.ts
 import { existsSync as existsSync4, readFileSync as readFileSync2, statSync as statSync2 } from "node:fs";
-import { open as open2, readdir as readdir2, readFile as readFile3, stat as stat4 } from "node:fs/promises";
+import { open as open2, readdir as readdir2, readFile as readFile4, stat as stat4 } from "node:fs/promises";
 import { homedir as homedir5 } from "node:os";
-import { basename as basename3, dirname, join as join7 } from "node:path";
+import { basename as basename4, dirname, join as join7 } from "node:path";
 
 // server/logs.ts
-import { basename as basename2 } from "node:path";
+import { basename as basename3 } from "node:path";
 var isFields = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var fields = (value) => isFields(value) ? value : {};
 var list = (value) => Array.isArray(value) ? value.filter(isFields) : [];
@@ -39996,7 +40184,7 @@ function planOf(steps, session) {
   const done = steps.filter(({ status }) => status === "completed").length;
   session.progress = Math.round(done / steps.length * 100);
 }
-var file2 = (input2) => basename2(
+var file2 = (input2) => basename3(
   text(input2["file_path"] ?? input2["path"] ?? input2["absolute_path"])
 ) || "a file";
 function noteCall(session, said) {
@@ -40270,16 +40458,16 @@ function projectOf(folder2) {
   if (!folder2) return "";
   const known = projects.get(folder2);
   if (known !== void 0) return known;
-  let name = folder2 === home ? "" : basename3(folder2);
+  let name = folder2 === home ? "" : basename4(folder2);
   for (let at = folder2; at !== home && dirname(at) !== at; at = dirname(at)) {
     const git = join7(at, ".git");
     if (!existsSync4(git)) continue;
-    name = basename3(at);
+    name = basename4(at);
     if (statSync2(git).isFile()) {
       const main = /gitdir: (.+?)[\\/]\.git[\\/]worktrees[\\/]/.exec(
         readFileSync2(git, "utf8")
       )?.[1];
-      if (main) name = basename3(main);
+      if (main) name = basename4(main);
     }
     break;
   }
@@ -40380,7 +40568,7 @@ function findAgents(store) {
     if (time3 === titlesAt) return;
     titlesAt = time3;
     titles = {};
-    for (const line of (await readFile3(path, "utf8")).split("\n"))
+    for (const line of (await readFile4(path, "utf8")).split("\n"))
       try {
         const { id, thread_name } = JSON.parse(line);
         if (id && thread_name) titles[id] = thread_name;
@@ -40388,7 +40576,7 @@ function findAgents(store) {
       }
   }
   function better(id, session) {
-    const native = idIn(basename3(id)) || idIn(id);
+    const native = idIn(basename4(id)) || idIn(id);
     if (!native) return session;
     const thread = threads.get(native);
     const known = thread ?? names.get(native);
@@ -40446,7 +40634,7 @@ function findAgents(store) {
     const now = Date.now();
     const last = store.all().findLast((photo) => photo.agent === name);
     if (last && now - last.at < PICTURES) return;
-    const image = picture.data ?? await readFile3(picture.path ?? "").catch(() => void 0);
+    const image = picture.data ?? await readFile4(picture.path ?? "").catch(() => void 0);
     if (!image || image.length < SMALLEST) return;
     if (store.has(image)) return;
     try {
@@ -40482,7 +40670,7 @@ function findAgents(store) {
   }
   async function details({ path, session }) {
     if (session.program === "Claude Code") {
-      const meta3 = await readFile3(
+      const meta3 = await readFile4(
         path.replace(/\.jsonl$/, ".meta.json"),
         "utf8"
       ).catch(() => "");
@@ -40490,7 +40678,7 @@ function findAgents(store) {
         session.title = JSON.parse(meta3).description ?? "";
     }
     if (session.program === "Gemini CLI")
-      session.folder = (await readFile3(
+      session.folder = (await readFile4(
         join7(dirname(dirname(path)), ".project_root"),
         "utf8"
       ).catch(() => "")).trim();
@@ -40544,7 +40732,7 @@ function findAgents(store) {
   function others() {
     const found = new Set(
       [...logs.keys(), ...shown.keys()].map(
-        (id) => id.startsWith("t3 ") ? "" : idIn(basename3(id)) || idIn(id)
+        (id) => id.startsWith("t3 ") ? "" : idIn(basename4(id)) || idIn(id)
       )
     );
     for (const thread of threads.values()) {
@@ -40922,14 +41110,14 @@ function openPage(address) {
 var HELP = `Raining Photos
 
 setup                      connect the agents on this computer and open the page
-demo                       let a few made-up photos fall
+demo                       let a few made-up photos and tapes fall
 open                       open the page, and start it if it is off
 stop                       stop the page
-drop <picture> [message]   let a photo fall
+drop <file> [message]      let a photo or tape fall
   --agent <name> --job <job>
 status <message>           say what an agent is doing, without a photo
   --agent <name> --job <job> --progress <0-100> --state working|waiting|done
-watch <folder>             drop every new picture in <folder> or <folder>/<agent>
+watch <folder>             drop every new picture or tape in <folder> or <folder>/<agent>
 unwatch <folder>
 agents on|off              look for running agents by the logs they keep
 pictures on|off            let pictures fall that agents look at
@@ -40968,12 +41156,17 @@ async function demo() {
     await send2("photos", { ...share, image_path: join9(folder2, picture) });
     await pause2(700);
   }
+  for (const { note, ...share } of sounds)
+    await send2("photos", {
+      ...share,
+      audio_base64: glass(note).toString("base64")
+    });
 }
 async function watch(folder2, on) {
   watchFolder(folder2, on);
   if (on)
     console.log(
-      `Every new picture in ${folder2} falls from now on. Better a folder of its own than all of Downloads: private pictures would fall too.`
+      `Every new picture or tape in ${folder2} falls from now on. Better a folder of its own than all of Downloads: private pictures would fall too.`
     );
   console.log(await findOrStart());
 }

@@ -13,6 +13,12 @@ const send = (path: string, body: unknown) =>
 export function makeSettings() {
   const find = <Kind extends Element>(name: string) =>
     document.querySelector<Kind>(name)!;
+  const graphics = find<HTMLSelectElement>("#quality");
+  graphics.value = localStorage.getItem("quality") || "";
+  graphics.onchange = () => {
+    localStorage.setItem("quality", graphics.value);
+    dispatchEvent(new Event("floor"));
+  };
   const pictures = find<HTMLInputElement>("#pictures");
   const tell = find<HTMLInputElement>("#tell");
   const party = find<HTMLInputElement>("#party");

@@ -1,6 +1,6 @@
 {
   "name": "raining-photos",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "A white floor where your agents' progress photos rain down.",
   "type": "module",
@@ -10,9 +10,9 @@
   "scripts": {
     "start": "node server/rain.ts serve",
     "dev": "vite",
-    "build": "vite build && esbuild server/rain.ts --bundle --platform=node --format=esm --target=node20 --outfile=dist/rain.js --banner:js=\"import{createRequire}from'node:module';const require=createRequire(import.meta.url);\"",
+    "build": "vite build && esbuild server/tags.ts --ignore-annotations --bundle --platform=node --format=esm --target=node20 --outfile=dist/tags.js && esbuild server/rain.ts --bundle --platform=node --format=esm --target=node20 --outfile=dist/rain.js --banner:js=\"import{createRequire}from'node:module';const require=createRequire(import.meta.url);\"",
     "check": "tsc --noEmit",
-    "test": "node --test \"server/*.test.ts\"",
+    "test": "node --test \"server/*.test.ts\" \"src/machine/*.test.ts\"",
     "format": "prettier --write ."
   },
   "devDependencies": {
@@ -22,6 +22,7 @@
     "@types/node": "^22.20.8",
     "@types/three": "^0.188.0",
     "esbuild": "^0.28.2",
+    "music-metadata": "^13.11.0",
     "playwright-core": "^1.66.1",
     "prettier": "^3.10.3",
     "three": "^0.188.0",

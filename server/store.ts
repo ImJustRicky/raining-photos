@@ -1,3 +1,4 @@
+import { readTape, type Tape } from "./audio.ts";
 import { randomUUID } from "node:crypto";
 import {
   mkdirSync,
@@ -21,6 +22,7 @@ export type Photo = {
   paper: number;
   /** Name of the picture file, or nothing for a written note. */
   file: string | null;
+  tape?: Tape;
   at: number;
 };
 
@@ -36,6 +38,7 @@ export type News =
 
 export type Arrival = Status & {
   project?: string | undefined;
+  fileName?: string;
   image?: Buffer | undefined;
   at?: number | undefined;
   /** It comes from a folder, not from somebody who works. */
@@ -168,7 +171,14 @@ export function openStore(home = HOME, keep = KEEP) {
     say({ kind: "left", name: agent.name });
   }
 
-  function add(arrival: Arrival) {
+  async function receive(arrival: Arrival) {
+    const bytes = arrival.image;
+    if (!bytes || kindOf(bytes)) return add(arrival);
+    if (bytes.length > LARGEST)
+      throw new Error("The file is larger than 25 MB.");
+    return add(arrival, await readTape(bytes));
+  }
+  function add(arrival: Arrival, tape?: Tape) {
     const agent = tidy(arrival.agent, LONGEST_NAME);
     if (!agent) throw new Error("Give the name of the agent.");
     const message = tidy(arrival.message, 220);
@@ -180,7 +190,20 @@ export function openStore(home = HOME, keep = KEEP) {
     if (arrival.image) {
       if (arrival.image.length > LARGEST)
         throw new Error("The picture is larger than 25 MB.");
-      const kind = kindOf(arrival.image);
+      const kind = tape?.kind ?? kindOf(arrival.image);
+      if (tape) {
+        tape.title ||=
+          message ||
+          tidy(arrival.fileName, 160).replace(/\.\w+$/, "") ||
+          "Untitled";
+        tape.artist ||= agent;
+        tape.album ||= tidy(arrival.job, 60) || "Recordings";
+        if (tape.cover) {
+          const cover = Buffer.from(tape.cover, "base64");
+          tape.cover = id + ".cover." + kindOf(cover);
+          writeFileSync(join(pictures, tape.cover), cover, { mode: 0o600 });
+        }
+      }
       if (!kind)
         throw new Error("Only PNG, JPEG, WebP, GIF and AVIF pictures work.");
       file = `${id}.${kind}`;
@@ -200,12 +223,16 @@ export function openStore(home = HOME, keep = KEEP) {
       message,
       paper,
       file,
+      ...(tape ? { tape } : {}),
       at,
     };
     photos.push(photo);
     const old = photos.slice(0, -keep);
     photos = photos.slice(-keep);
     writeJson(photosFile, photos);
+    for (const item of old)
+      if (item.tape?.cover)
+        rmSync(join(pictures, item.tape.cover), { force: true });
     for (const { file } of old)
       if (file) rmSync(join(pictures, file), { force: true });
     say({ kind: "new", photo });
@@ -219,8 +246,15 @@ export function openStore(home = HOME, keep = KEEP) {
 
   /** Takes one photo, or all of them, off the floor. */
   function putAway(id?: string) {
-    const going = shown().filter((photo) => !id || photo.id === id);
-    const now = Date.now();
+    const going = id
+      ? photos.filter(
+          (photo) =>
+            photo.id === id && (!photo.away || (photo.tape && !photo.thrown)),
+        )
+      : shown();
+    // Never the same moment twice, or both would come back together.
+    const last = Math.max(0, ...photos.map(({ away }) => away ?? 0));
+    const now = Math.max(Date.now(), last + 1);
     for (const photo of going) {
       photo.away = now;
       if (id) photo.thrown = true;
@@ -243,6 +277,7 @@ export function openStore(home = HOME, keep = KEEP) {
 
   return {
     add,
+    receive,
     report,
     forget,
     save: write,
@@ -262,8 +297,11 @@ export function openStore(home = HOME, keep = KEEP) {
     },
     putAway,
     bringBack,
-    picture(id: string) {
-      const file = photos.find((photo) => photo.id === id)?.file;
+    picture(id: string, cover = false) {
+      const item = photos.find((photo) => photo.id === id);
+      const file = cover ? item?.tape?.cover : item?.file;
+      if (!file || !/^[-a-f0-9]+(?:\.cover)?\.[a-z0-9]+$/.test(file))
+        return null;
       return file ? join(pictures, file) : null;
     },
     listen(tell: (news: News) => void) {

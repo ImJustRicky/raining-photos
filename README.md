@@ -23,11 +23,63 @@ that are already running show up within seconds.
 After a restart of the computer, the page comes back when an agent shares
 something, or with `node ~/.raining-photos/app/dist/rain.js open`.
 
-Only want to see it first? This drops ten made-up photos and connects nothing:
+Only want to see it first? This drops ten made-up photos and six tapes and connects nothing:
 
 ```sh
 npx -y github:ImJustRicky/raining-photos demo
 ```
+
+## Tapes and the Player
+
+Drop or paste a sound on the floor. Pick up the tape to play it. A new tape
+never starts on its own, even with **Bring new ones close** turned on.
+
+![Six tapes on the oak shelf](docs/tapes.jpg)
+
+Press **C** for **Tapes**. Each agent has its own colour. The date and time
+are on the spine. Open a case and press Play, drag across the sound to seek or
+save a copy. **Clear the floor** leaves the tapes here. **Delete** takes one
+off the shelf too.
+
+![An open cassette with its waveform](docs/cassette.jpg)
+
+Open **Player** in the bar or press **P**. The tape you picked goes inside.
+You can also drag a tape from the floor to **Player**. Press Play to listen.
+
+![The cassette player and its headphones](docs/player.jpg)
+
+The player is a machine, not a film of one. A motor turns a belt, the belt a
+heavy flywheel, and the flywheel pulls the tape. What you hear is what passes
+the head: it bends when the tape starts and stops, and at the end the pull of
+the tape springs the key. Take hold of anything: keys, lid, volume, plug, cups,
+the cassette. Drag an edge of the body to turn it, up or down to roll it over,
+and the empty floor to look from elsewhere. Pinch or scroll to go closer.
+**Open back** takes out the screws, so you can watch it run.
+
+![The player with its back off](docs/works.jpg)
+
+| Do this                      | Key              |
+| ---------------------------- | ---------------- |
+| Play, or stop                | Space            |
+| Wind back, or forward        | left/right       |
+| Volume                       | up/down          |
+| Stop                         | S                |
+| Open or shut the lid         | E                |
+| Next tape                    | N                |
+| Side B, which is empty       | O                |
+| Turn the player over         | V                |
+| Take the back off, or put on | B                |
+| Pull the plug: small speaker | H                |
+| Sounds of the machine itself | M                |
+| Counter to zero              | 0                |
+| Look from elsewhere, closer  | Shift+arrows, +− |
+
+[Watch the short film](docs/tapes.mp4)
+
+MP3, M4A, AAC, WAV, Ogg, Opus, FLAC and WebM audio work up to 25 MB per file.
+Playback depends on the browser. Short recordings up to six minutes get a
+waveform when the browser can decode them. Longer ones have a seek bar.
+The demo sounds are made in `server/sounds.ts`.
 
 ## See who is working
 
@@ -100,7 +152,7 @@ the pages with the arrows or the mouse wheel, and click a photo to see it close.
 | Throw it away           | Delete                                  |
 | Fireworks, on any day   | X                                       |
 | Hide names and pictures | H                                       |
-| Add your own            | drop a picture on the page, or paste    |
+| Add your own            | drop or paste a picture or sound        |
 
 ![The new year, written in fireworks over the photos](docs/new-year.jpg)
 
@@ -146,7 +198,7 @@ Over HTTP it is `http://localhost:7246/mcp`. The tools:
 
 | Tool             | What it does                                   |
 | ---------------- | ---------------------------------------------- |
-| `share_progress` | drops a picture, a line, or both               |
+| `share_progress` | drops a picture, tape or note                  |
 | `report_status`  | says what the agent does now and how far it is |
 | `list_photos`    | lists what is on the floor                     |
 
@@ -155,12 +207,13 @@ Over HTTP it is `http://localhost:7246/mcp`. The tools:
 After `setup`, `rain` below stands for `node ~/.raining-photos/app/dist/rain.js`.
 
 ```sh
+rain drop sound.wav "Glass" --agent Otis
 rain drop chart.png "Sales by month" --agent Otis --job "Sales report"
 rain status "Drawing the map" --agent Atlas --progress 40
 rain watch ~/Pictures/Agents
 ```
 
-New pictures in a watched folder fall, the ones that are already there do not. You
+New pictures and sounds in a watched folder fall, the ones that are already there do not. You
 can also choose the folder on the page, in **Settings** under the list of agents.
 Better take a folder of its own than all of Downloads: private pictures would fall
 too.
@@ -175,6 +228,9 @@ curl http://localhost:7246/api/photos -H "content-type: application/json" \
   -d '{"agent":"Pico","message":"First light","image_path":"/tmp/scene.png"}'
 ```
 
+For audio, use `audio_path` or `audio_base64` with the same request or with
+`share_progress`. A title in the file takes precedence over the message.
+
 ## Privacy
 
 - The page only answers to your own computer. Other websites cannot read it or
@@ -183,8 +239,8 @@ curl http://localhost:7246/api/photos -H "content-type: application/json" \
 - Agent logs are read, never changed. The list needs their titles, steps and
   pictures. Turn that off with `rain agents off`, or only the pictures with
   `rain pictures off`.
-- Photos are copied to `~/.raining-photos`. The latest 1000 are kept.
-- Before you record or share your screen, press **H**. Names, words and pictures
+- Photos and tapes are copied to `~/.raining-photos`. The latest 1000 are kept.
+- Before you record or share your screen, press **H** on the floor. Tapes and the Player stay hidden too. Names, words and pictures
   are gone from the whole page, and only the number of photos is left. Turn it off
   in **Settings** under the list of agents.
 
@@ -218,6 +274,14 @@ is drawn, so an open page costs almost nothing.
 | `src/albums.ts`   | the shelf and the albums        |
 | `src/party.ts`    | snow and fireworks              |
 | `src/snow.ts`     | draws the snow all at once      |
+| `src/player.ts`   | the player on the page          |
+| `src/machine/`    | the player itself               |
+| `models/`         | draws its parts with Blender    |
+
+The player is one simulation with 2000 steps a second. Pictures and sound only
+read it. `machine.ts`, `drive.ts` and `reels.ts` are the works, `stage.ts` draws
+them, `reader.ts` is the tape head. All sizes are in millimetres in
+`sizes.json`, for the simulation, the models and the tests alike.
 
 To add another program, write one reader in `server/logs.ts`, add its folder in
 `server/found.ts`, and add a test in `server/found.test.ts`.
@@ -235,5 +299,18 @@ npm start
 `npm run dev` shows changes to the page as you make them. Run `npm test` and
 `npm run check` before you send a change, and `npm run build` last: `dist` is part
 of the repository, so that the commands above work without building.
+
+The parts of the player are in `public/player`. To change them you need
+[Blender](https://www.blender.org) 5.3:
+
+```sh
+node models/prints.mjs                  # what is printed on it
+blender -b -P models/textures.py        # fine surfaces
+blender -b -P models/export.py          # all parts
+blender -b -P models/shoot.py -- front target.png   # a picture to compare with
+blender -b -P models/rack.py -- raw boards   # the oak rack
+blender -b -P models/rack.py -- raw cases    # its clear cases
+node models/rack.mjs raw                     # makes the page's pictures of them
+```
 
 MIT licence. [Credits](CREDITS.md)

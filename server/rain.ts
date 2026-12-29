@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { glass, sounds } from "./sounds.ts";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
@@ -15,14 +16,14 @@ import { configFile, readConfig, watchFolder } from "./watch.ts";
 const HELP = `Raining Photos
 
 setup                      connect the agents on this computer and open the page
-demo                       let a few made-up photos fall
+demo                       let a few made-up photos and tapes fall
 open                       open the page, and start it if it is off
 stop                       stop the page
-drop <picture> [message]   let a photo fall
+drop <file> [message]      let a photo or tape fall
   --agent <name> --job <job>
 status <message>           say what an agent is doing, without a photo
   --agent <name> --job <job> --progress <0-100> --state working|waiting|done
-watch <folder>             drop every new picture in <folder> or <folder>/<agent>
+watch <folder>             drop every new picture or tape in <folder> or <folder>/<agent>
 unwatch <folder>
 agents on|off              look for running agents by the logs they keep
 pictures on|off            let pictures fall that agents look at
@@ -64,13 +65,18 @@ async function demo() {
     await send("photos", { ...share, image_path: join(folder, picture) });
     await pause(700);
   }
+  for (const { note, ...share } of sounds)
+    await send("photos", {
+      ...share,
+      audio_base64: glass(note).toString("base64"),
+    });
 }
 
 async function watch(folder: string, on: boolean) {
   watchFolder(folder, on);
   if (on)
     console.log(
-      `Every new picture in ${folder} falls from now on. Better a folder of its own than all of Downloads: private pictures would fall too.`,
+      `Every new picture or tape in ${folder} falls from now on. Better a folder of its own than all of Downloads: private pictures would fall too.`,
     );
   console.log(await findOrStart());
 }

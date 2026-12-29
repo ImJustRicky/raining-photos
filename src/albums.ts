@@ -268,7 +268,7 @@ export async function makeAlbums(
   let photos: Photo[] = [];
   async function load() {
     const all = (await (await fetch("/api/album")).json()) as Photo[];
-    photos = all.map(photoOf);
+    photos = all.filter((p) => !p.tape).map(photoOf);
     if (!book) build(photos);
     wake();
   }

@@ -1,6 +1,6 @@
 import { defineConfig } from "vite";
 
-const server = "http://127.0.0.1:7246";
+const server = `http://127.0.0.1:${process.env["RAINING_PHOTOS_PORT"] ?? 7246}`;
 
 export default defineConfig({
   build: {

@@ -7,6 +7,8 @@ import { makeFall, type Sheet } from "./fall.ts";
 import { makeHands } from "./hands.ts";
 import { makeSeason } from "./season.ts";
 import * as hiding from "./hide.ts";
+import { loadTapes } from "./tape.ts";
+import { measureFrame } from "./quality.ts";
 import { makeRoom } from "./room.ts";
 
 /** So many of the latest photos fall when the page opens. */
@@ -36,6 +38,7 @@ function wake() {
 
 function tick(now: number) {
   const seconds = Math.min(0.05, (now - last) / 1000);
+  measureFrame(now - last);
   last = now;
   if (albums?.isOn()) {
     const moves = albums.run(seconds);
@@ -46,7 +49,7 @@ function tick(now: number) {
   const walking = room.run(seconds);
   const held = hands.run(seconds);
   const moving = fall.run(seconds, hands.held()) || walking;
-  room.draw();
+  if (!document.querySelector("#music[open]")) room.draw(fall.sheets.length);
   frame = held || moving ? requestAnimationFrame(tick) : 0;
 }
 
@@ -60,6 +63,7 @@ async function pictureOf(id: string) {
   }
 }
 
+addEventListener("floor", wake);
 let albums: Albums | null = null;
 const elsewhere = () => !!albums?.isOn();
 
@@ -116,12 +120,15 @@ async function rain() {
   raining = true;
   for (let next = coming.shift(); next; next = coming.shift()) {
     const { photo, live } = next;
-    const picture = photo.file ? await pictureOf(photo.id) : null;
-    if ((photo.file && !picture) || !known.has(photo.id)) continue;
+    const picture =
+      photo.file && !photo.tape ? await pictureOf(photo.id) : null;
+    if ((photo.file && !photo.tape && !picture) || !known.has(photo.id))
+      continue;
     if (waiting && !waiting.leaving) {
       if (hands.held() === waiting) hands.putDown();
       waiting.leaving = 0.001;
     }
+    if (photo.tape) await loadTapes();
     const sheet = fall.drop(photo, picture);
     picture?.close();
     bar.draw();
@@ -130,6 +137,8 @@ async function rain() {
     if (live && elsewhere()) void albums?.load();
     if (
       live &&
+      !document.querySelector("#music[open]") &&
+      !photo.tape &&
       bar.close() &&
       !elsewhere() &&
       !hands.held() &&
@@ -146,7 +155,9 @@ async function rain() {
 }
 
 function take(photos: Photo[], live = false, most = FIRST) {
-  const fresh = photos.filter(({ id }) => !known.has(id));
+  const fresh = photos.filter(
+    ({ id, tape }) => !(hiding.hidden && tape) && !known.has(id),
+  );
   for (const { id } of fresh) known.add(id);
   coming.push(...fresh.slice(-most).map((photo) => ({ photo, live })));
   void rain();
@@ -161,7 +172,7 @@ async function catchUp() {
   const here = new Set(photos.map(({ id }) => id));
   leave([...known].filter((id) => !here.has(id)));
   take(photos);
-  if (!photos.length) greet();
+  if (!photos.some((p) => !hiding.hidden || !p.tape)) greet();
 }
 
 function leave(ids: string[]) {
@@ -209,12 +220,15 @@ events.addEventListener("message", ({ data }) => {
 /** Pictures from the desk or the clipboard fall as well. */
 async function give(files: Iterable<File>) {
   for (const file of files) {
-    if (!file.type.startsWith("image/")) continue;
+    if (file.size > 25 * 1024 * 1024) {
+      alert("Choose a file up to 25 MB.");
+      continue;
+    }
     const reader = new FileReader();
     const read = new Promise((done) => (reader.onload = done));
     reader.readAsDataURL(file);
     await read;
-    await fetch("/api/photos", {
+    const result = await fetch("/api/photos", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
@@ -223,6 +237,7 @@ async function give(files: Iterable<File>) {
         image_base64: reader.result,
       }),
     });
+    if (!result.ok) alert((await result.json()).error);
   }
 }
 const sign = document.querySelector<HTMLElement>("#drop")!;
