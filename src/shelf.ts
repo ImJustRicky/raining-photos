@@ -8,7 +8,6 @@ import { paperOf } from "./papers.ts";
 /** One unit is ten centimetres. */
 export const BINDER = { height: 3.1, deep: 2.86, board: 0.07 };
 const FONT = '"Schibsted Grotesk Variable", system-ui, sans-serif';
-const WIDTHS = [0.5, 0.6, 0.72, 0.88];
 const LABEL = 1.72;
 
 export type Album = { name: string; paper: number; photos: Photo[] };
@@ -69,8 +68,10 @@ export const box = (
     1.4,
   );
 
-export const widthOf = (count: number) =>
-  WIDTHS[count > 60 ? 3 : count > 24 ? 2 : count > 8 ? 1 : 0]!;
+/** How high the pages lie, with four photos on every sheet. */
+export const thickOf = (count: number) => Math.min(0.9, 0.05 + count * 0.005);
+/** The back is as wide as the pages need it. */
+export const widthOf = (count: number) => Math.max(0.5, thickOf(count) + 0.24);
 
 /** What everything on the shelf is made of. */
 export async function makeStuff() {
@@ -98,6 +99,13 @@ export async function makeStuff() {
       metalness: 1,
       roughness: 0.24,
       envMapIntensity: 3.4,
+    }),
+    /** Pressed sheet steel, duller than the rings. */
+    rail: new THREE.MeshStandardMaterial({
+      color: "#b4b6ba",
+      metalness: 0.9,
+      roughness: 0.4,
+      envMapIntensity: 1.5,
     }),
     hole: new THREE.MeshBasicMaterial({ color: "#15130f" }),
     cloth(paper: number) {

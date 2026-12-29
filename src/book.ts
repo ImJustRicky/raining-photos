@@ -10,12 +10,44 @@ import {
   type Pictures,
   type Spot,
 } from "./pages.ts";
-import { BINDER, box, makeBack, type Album, type Stuff } from "./shelf.ts";
+import {
+  BINDER,
+  box,
+  makeBack,
+  thickOf,
+  type Album,
+  type Stuff,
+} from "./shelf.ts";
 
-const INNER = 0.14;
 const PARTS = 28;
 /** Pages that stay drawn, so that leafing back is instant. */
 const KEEP = 10;
+
+/**
+ * A closed steel ring, seen from its end: straight where the pages lie on it,
+ * round above them.
+ */
+function ringOf(half: number, straight: number, round: number, wire: number) {
+  // It leaves the rail in the middle and bends up to where the holes are.
+  const corner = Math.min(half * 0.9, straight);
+  const line = new THREE.Path();
+  line.moveTo(0.04, 0);
+  line.quadraticCurveTo(half, 0, half, corner);
+  line.lineTo(half, straight);
+  line.absellipse(0, straight, half, round, 0, Math.PI);
+  line.lineTo(-half, corner);
+  line.quadraticCurveTo(-half, 0, -0.04, 0);
+  const points = line
+    .getSpacedPoints(70)
+    .map(({ x, y }) => new THREE.Vector3(x, 0, y));
+  return new THREE.TubeGeometry(
+    new THREE.CatmullRomCurve3(points, true),
+    140,
+    wire,
+    12,
+    true,
+  );
+}
 
 /** One album that can be opened and leafed through. */
 export function makeBook(
@@ -30,7 +62,12 @@ export function makeBook(
   const cloth = stuff.cloth(album.paper);
   const group = new THREE.Group();
   const { height, deep, board } = BINDER;
-  const thick = Math.min(width - board * 2 - 0.08, 0.05 + leaves * 0.012);
+  const thick = thickOf(album.photos.length);
+  // The rings are made for these pages: more of them need larger ones.
+  const inner = 0.14 + thick * 0.12;
+  const half = inner + HOLE;
+  const straight = thick + 0.03;
+  const round = half * 0.8;
 
   // The right cover lies still. The back and the left cover fold over it.
   const right = new THREE.Mesh(
@@ -67,8 +104,8 @@ export function makeBook(
     return mesh;
   };
   const stacks = { left: stack(), right: stack() };
-  stacks.left.position.x = -INNER - PAGE.width / 2;
-  stacks.right.position.x = INNER + PAGE.width / 2;
+  stacks.left.position.x = -inner - PAGE.width / 2;
+  stacks.right.position.x = inner + PAGE.width / 2;
 
   const sheetOf = (geometry: THREE.BufferGeometry, side: THREE.Side) => {
     const mesh = new THREE.Mesh(
@@ -112,15 +149,56 @@ export function makeBook(
 
   const rings = new THREE.Group();
   block.add(rings);
+  const wire = 0.024 + thick * 0.012;
+  const shape = ringOf(half, straight, round, wire);
   for (const y of HOLES) {
-    const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(INNER + HOLE, 0.026, 12, 40, Math.PI),
+    const ring = new THREE.Mesh(shape, stuff.steel);
+    ring.position.set(0, y, wire);
+    // Where the two halves meet.
+    const seam = new THREE.Mesh(
+      new THREE.CylinderGeometry(wire * 1.04, wire * 1.04, 0.007, 16),
+      stuff.hole,
+    );
+    seam.rotation.z = Math.PI / 2;
+    seam.position.set(0, 0, straight + round);
+    ring.add(seam);
+    ring.castShadow = ring.receiveShadow = true;
+    rings.add(ring);
+  }
+  const wide = Math.min(0.15, inner * 0.85);
+  const rail = new THREE.Mesh(
+    new THREE.CylinderGeometry(wide, wide, 2.3, 32).scale(1, 1, 0.42),
+    stuff.rail,
+  );
+  rail.receiveShadow = rail.castShadow = true;
+  // It is riveted to the back and moves with it.
+  const base = new THREE.Group();
+  base.position.x = -width / 2;
+  base.add(rail);
+  hinge.add(base);
+  for (const y of [-1.02, 1.02]) {
+    const rivet = new THREE.Mesh(
+      new THREE.SphereGeometry(0.045, 20, 10).scale(1, 1, 0.4),
       stuff.steel,
     );
-    ring.rotation.x = Math.PI / 2;
-    ring.position.set(0, y, 0);
-    ring.castShadow = true;
-    rings.add(ring);
+    rivet.position.set(0, y, wide * 0.42);
+    rivet.castShadow = true;
+    base.add(rivet);
+  }
+
+  /** Where the hole of a page is on its way over the ring, from right to left. */
+  function along(at: number, from: number, to: number) {
+    const up = Math.max(0, straight - from);
+    const down = Math.max(0, straight - to);
+    const over = (Math.PI * (half + round)) / 2;
+    const way = at * (up + over + down);
+    if (way < up) return { x: half, z: from + way };
+    if (way > up + over) return { x: -half, z: straight - (way - up - over) };
+    const turn = ((way - up) / over) * Math.PI;
+    return {
+      x: half * Math.cos(turn),
+      z: straight + round * Math.sin(turn),
+    };
   }
 
   /** Drawn pages, the one used last at the end. */
@@ -214,11 +292,10 @@ export function makeBook(
     const place = front.getAttribute("position") as THREE.BufferAttribute;
     const normal = front.getAttribute("normal") as THREE.BufferAttribute;
     const step = PAGE.width / PARTS;
-    let x = INNER * Math.cos(angle);
-    let z =
-      THREE.MathUtils.lerp(faces.right.position.z, faces.left.position.z, at) +
-      INNER * Math.sin(angle) * 0.6 +
-      0.004;
+    const hole = along(at, faces.right.position.z, faces.left.position.z);
+    const first = angle - Math.sin(angle) * 1.1 * 0.55;
+    let x = hole.x - Math.cos(first) * HOLE;
+    let z = hole.z - Math.sin(first) * HOLE + 0.004;
     for (let part = 0; part <= PARTS; part++) {
       const far = part / PARTS;
       const lean = angle + Math.sin(angle) * 1.1 * (far - 0.55);
@@ -237,10 +314,13 @@ export function makeBook(
     const shut = (1 - open) * (Math.PI / 2);
     hinge.rotation.y = shut;
     second.rotation.y = shut;
-    block.position.x = (1 - open) * (width / 2 + 0.06);
+    block.position.x = (1 - open) * (width / 2 + 0.2 - inner);
     block.position.z = 0.002;
-    // Shut, the rings stay inside the back.
-    rings.scale.x = 0.55 + 0.45 * open;
+    // Nobody sees them in a shut book, and they would not fit in its back.
+    rings.visible = open > 0.2;
+    const room = THREE.MathUtils.smoothstep(open, 0.2, 0.6);
+    rings.scale.set(0.3 + 0.7 * room, 1, 0.5 + 0.5 * room);
+    rings.position.x = (1 - room) * inner;
     read.rotation.y = 2 * shut;
     read.position.z = (1 - open) * thick;
   }

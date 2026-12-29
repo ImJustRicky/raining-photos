@@ -409,7 +409,7 @@ export async function makeAlbums(
       if (Math.abs(goal - way) > 0.001) moving = true;
       else way = goal;
       if (!leaving && way > 0.72) book.open(true);
-      const far = away(6.5, 3.45);
+      const far = away(source.width + 6, 3.45);
       const bar = (BAR / innerHeight) * HALF * far;
       // Shut, it is only half as wide, so it is moved to the middle.
       const aside = (1 - book.opened()) * -(BINDER.deep / 2 + 0.2);
