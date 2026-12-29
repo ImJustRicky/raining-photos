@@ -1,3 +1,4 @@
+import { hidden } from "./hide.ts";
 import type { Photo } from "../server/store.ts";
 import { inkOn, paperOf } from "./papers.ts";
 
@@ -188,7 +189,7 @@ export function drawPage(
     ];
     for (const text of [
       jobs.slice(-3).join(", "),
-      `${count} ${count === 1 ? "photo" : "photos"}`,
+      hidden ? "" : `${count} ${count === 1 ? "photo" : "photos"}`,
       spanOf(page.photos),
     ])
       for (const line of linesOf(pen, text, room))

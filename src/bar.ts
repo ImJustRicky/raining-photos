@@ -3,6 +3,7 @@ import type { makeHands } from "./hands.ts";
 import { makeAgents } from "./agents.ts";
 import type { Albums } from "./albums.ts";
 import type { Calls } from "./calls.ts";
+import { hidden, hide } from "./hide.ts";
 import type { Season } from "./season.ts";
 
 const STILL = 3500;
@@ -60,6 +61,8 @@ export function makeBar(
       shelf.show(!reading());
     },
     party: season.again,
+    // Only on: a wrong key must not show everything in the middle of a film.
+    hide: () => hide(true),
     toss() {
       hands.putDown();
       season.shake();
@@ -80,7 +83,7 @@ export function makeBar(
     down: () => (reading() ? shelf.now()!.back() : hands.putDown()),
     save() {
       const photo = shelf.now()?.photo() ?? hands.held()?.photo;
-      if (!photo?.file) return;
+      if (hidden || !photo?.file) return;
       const link = document.createElement("a");
       link.href = `/api/pictures/${photo.id}`;
       const name = `${photo.agent} ${photo.message}`.toLowerCase();
@@ -101,6 +104,7 @@ export function makeBar(
     r: "toss",
     s: "save",
     x: "party",
+    h: "hide",
     Backspace: "remove",
     Delete: "remove",
   };
@@ -110,7 +114,7 @@ export function makeBar(
     const books = reading();
     const album = shelf.now();
     bar.dataset["held"] = held || album?.reading() ? "yes" : "no";
-    find("save").hidden = !(album?.photo() ?? held?.photo)?.file;
+    find("save").hidden = hidden || !(album?.photo() ?? held?.photo)?.file;
     // On the shelf there is nothing to tidy.
     for (const name of ["agents", "tidy", "toss", "close"])
       find(name).hidden = books;
@@ -156,7 +160,7 @@ export function makeBar(
         album.enter();
       else if (event.key === "Escape") {
         if (!album.back()) shelf.show(false);
-      } else if (action && ["albums", "save", "party"].includes(action))
+      } else if (action && ["albums", "save", "party", "hide"].includes(action))
         actions[action]?.();
       return;
     }

@@ -1,4 +1,5 @@
 import { seasonIsOn, turnSeason } from "./season.ts";
+import { hidden, hide } from "./hide.ts";
 import { callsAreOn, turnCalls } from "./calls.ts";
 
 const send = (path: string, body: unknown) =>
@@ -24,6 +25,11 @@ export function makeSettings() {
     "change",
     () => void send("/api/settings", { pictures: pictures.checked }),
   );
+  const hides = find<HTMLInputElement>("#hide");
+  hides.checked = hidden;
+  hides.addEventListener("change", () => hide(hides.checked));
+  // A folder says a lot about its owner.
+  if (hidden) form.style.display = "none";
   party.checked = seasonIsOn();
   party.addEventListener("change", () => turnSeason(party.checked));
   tell.addEventListener("change", async () => {
@@ -70,6 +76,6 @@ export function makeSettings() {
       ),
     );
     pictures.checked = (settings as { pictures: boolean }).pictures;
-    show(folders as string[]);
+    if (!hidden) show(folders as string[]);
   };
 }

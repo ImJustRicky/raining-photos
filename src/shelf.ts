@@ -134,7 +134,8 @@ function labelOf({ name, photos }: Album, width: number) {
   pen.rotate(Math.PI / 2);
   pen.fillStyle = "#211f1b";
   const room = high - 56;
-  const about = `${photos.length} ${photos.length === 1 ? "photo" : "photos"}. ${spanOf(photos)}`;
+  const count = `${photos.length} ${photos.length === 1 ? "photo" : "photos"}`;
+  const about = name === count ? spanOf(photos) : `${count}. ${spanOf(photos)}`;
   let size = 58;
   let lines: string[] = [];
   let small: string[] = [];

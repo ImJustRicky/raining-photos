@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { Photo } from "../server/store.ts";
 import { makeBook, type Book } from "./book.ts";
+import { hidden, photoOf } from "./hide.ts";
 import type { Room } from "./room.ts";
 import {
   BINDER,
@@ -34,6 +35,12 @@ function sort(photos: Photo[]) {
     album.photos.push(photo);
     albums.set(key, album);
   }
+  // Without names, how many there are is what is left to say.
+  if (hidden)
+    for (const album of albums.values()) {
+      const { length } = album.photos;
+      album.name = `${length} ${length === 1 ? "photo" : "photos"}`;
+    }
   // Who made something last stands first.
   return [...albums.values()].sort(
     (a, b) => b.photos.at(-1)!.at - a.photos.at(-1)!.at,
@@ -260,7 +267,8 @@ export async function makeAlbums(
 
   let photos: Photo[] = [];
   async function load() {
-    photos = (await (await fetch("/api/album")).json()) as Photo[];
+    const all = (await (await fetch("/api/album")).json()) as Photo[];
+    photos = all.map(photoOf);
     if (!book) build(photos);
     wake();
   }

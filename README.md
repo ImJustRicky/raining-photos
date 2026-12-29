@@ -99,6 +99,7 @@ the pages with the arrows or the mouse wheel, and click a photo to see it close.
 | Save the photo you hold | S                                       |
 | Throw it away           | Delete                                  |
 | Fireworks, on any day   | X                                       |
+| Hide names and pictures | H                                       |
 | Add your own            | drop a picture on the page, or paste    |
 
 ![The new year, written in fireworks over the photos](docs/new-year.jpg)
@@ -183,8 +184,9 @@ curl http://localhost:7246/api/photos -H "content-type: application/json" \
   pictures. Turn that off with `rain agents off`, or only the pictures with
   `rain pictures off`.
 - Photos are copied to `~/.raining-photos`. The latest 1000 are kept.
-- Agents look at private things too. Turn the pictures off before you share your
-  screen.
+- Before you record or share your screen, press **H**. Names, words and pictures
+  are gone from the whole page, and only the number of photos is left. Turn it off
+  in **Settings** under the list of agents.
 
 ## Remove
 

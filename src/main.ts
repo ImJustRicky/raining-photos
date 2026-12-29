@@ -6,6 +6,7 @@ import { makeCalls } from "./calls.ts";
 import { makeFall, type Sheet } from "./fall.ts";
 import { makeHands } from "./hands.ts";
 import { makeSeason } from "./season.ts";
+import * as hiding from "./hide.ts";
 import { makeRoom } from "./room.ts";
 
 /** So many of the latest photos fall when the page opens. */
@@ -52,7 +53,8 @@ function tick(now: number) {
 async function pictureOf(id: string) {
   try {
     const answer = await fetch(`/api/pictures/${id}`);
-    return answer.ok ? await createImageBitmap(await answer.blob()) : null;
+    if (!answer.ok) return null;
+    return await hiding.pictureOf(await createImageBitmap(await answer.blob()));
   } catch {
     return null;
   }
@@ -70,6 +72,7 @@ async function toAlbums(yes: boolean) {
     albums = await makeAlbums(canvas, room, pictureOf, wake, () => bar.draw());
   }
   await albums.show(yes);
+  sessionStorage.setItem("shelf", yes ? "yes" : "no");
   canvas.classList.toggle("shelf", yes);
   canvas.classList.remove("away");
 }
@@ -152,8 +155,9 @@ function take(photos: Photo[], live = false, most = FIRST) {
 async function catchUp() {
   void fetch("/api/agents")
     .then((answer) => answer.json() as Promise<Agent[]>)
-    .then((agents) => bar.hear(agents));
-  const photos = (await (await fetch("/api/photos")).json()) as Photo[];
+    .then((agents) => bar.hear(agents.map(hiding.agentOf)));
+  const all = (await (await fetch("/api/photos")).json()) as Photo[];
+  const photos = all.map(hiding.photoOf);
   const here = new Set(photos.map(({ id }) => id));
   leave([...known].filter((id) => !here.has(id)));
   take(photos);
@@ -193,7 +197,7 @@ function greet() {
 const events = new EventSource("/api/events");
 events.addEventListener("open", () => void catchUp());
 events.addEventListener("message", ({ data }) => {
-  const news = JSON.parse(data as string) as News;
+  const news = hiding.newsOf(JSON.parse(data as string) as News);
   if (news.kind === "left") return bar.leave(news.name);
   if (news.kind === "agent") return bar.hear([news.agent]);
   if (news.kind === "gone") leave(news.ids);
@@ -247,3 +251,6 @@ addEventListener("resize", () => {
   wake();
 });
 wake();
+// Who hides the names on the shelf stays there.
+if (hiding.hidden && sessionStorage.getItem("shelf") === "yes")
+  void toAlbums(true);
